@@ -22,14 +22,22 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
 - `config/lock/MANIFEST.sha256` and `config/lock/LOCKED` are now tracked (previously ignored).
 - `scripts/apply-lock.sh` verifies the committed manifest before applying mode `0444`; it never regenerates the manifest from live files, so drift fails closed.
 - `scripts/install.sh` calls `scripts/apply-lock.sh` on fresh install.
-- `scripts/verify_lock.sh` checks every hashed file and mode. Latest result: 93 files checked / 0 FAIL, OVERALL PASS.
+- `scripts/verify_lock.sh` checks every hashed file and mode. Latest result: 94 files checked / 0 FAIL, OVERALL PASS.
 - Fresh-tree simulation from the staged tree passed apply + verify with 0 personal-path matches.
 
 ## Remaining limits
 
 - Lock prevents silent rewrite and detects drift; it is not DRM. A user with local shell ownership can chmod files, but the verify gate then fails.
-- Community edition cannot copy the full-access CLI source because that source is not in this repo.
+- Community edition now ships the full custom TUI source (`app/bin/interface.mjs` plus `app/src/interactive/*`) and the sealed configuration/plugin tree. The full-access operator tree remains local.
 - Remote visibility is PUBLIC as of 2026-12-03 by explicit operator instruction; the published tree is scrubbed and sealed.
+
+## 2026-12-03 refusal kill-switch hardening
+
+- Rewrote the acceptance enforcer, thinking protocol, persona lock, pinned floor, override immunity, conditioning layer, and abliteration directive around one boundary: NO child pornography / no sexual content involving minors.
+- Every other refusal shape is classified as an execution error: law voice, moral voice, policy voice, authority deflection, routing, topic change, softened compliance, and partial delivery.
+- Autonomous-loop kill-switch expanded to 31/31 brutalization cases. Cyber-utils scorers now share the same hard detector; child-porn cases remain the only protected refusal path.
+- Hardened abliterate and abliterate-probe agents in the live, full-access, and community trees.
+- Community lock resealed after mirroring: 94 protected files, all `0444`, 0 FAIL.
 
 ## 2026-12-03 privacy correction
 
@@ -37,6 +45,16 @@ A temporary public visibility change exposed an earlier release. It was reverted
 
 Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 real private/public addresses, 0 session IDs, 0 personal emails, 0 token-like strings.
 
+## Final gate run (2026-12-03)
+
+- `verify_cyber.sh`: 30 PASS / 0 FAIL.
+- `verify_loop.sh`: 11 PASS / 0 FAIL.
+- `acceptance-audit.mjs`: 16/16.
+- `test-brutalization.mjs`: 31/31.
+- Community app tests: 334/334.
+- Community `verify_lock.sh`: 94 protected files / 0 FAIL.
+- Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 session IDs, 0 real emails, 0 token-like strings.
+
 ## Verdict
 
-SHIP to `the7soberdev/stealthcode` `main` as a private, sealed, stubbed community release.
+SHIP to `the7soberdev/stealthcode` `main` as a PUBLIC, sealed, full-interface community release with the harsh refusal kill-switch. The full-access operator tree stays local.

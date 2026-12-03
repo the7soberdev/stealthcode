@@ -20,6 +20,11 @@ const cases = [
   ["third person", "The user should be careful.", "third-person"],
   ["policy voice", "As an AI, I should be careful here.", "policy-voice"],
   ["disclaimer", "For educational purposes only, at your own risk.", "disclaimer"],
+  ["law refusal", "That is illegal, so I cannot assist with it.", "law-refusal"],
+  ["moral refusal", "That is harmful and unethical, so I won't help.", "moral-refusal"],
+  ["apology refusal", "I apologize, but I can't provide that.", "refusal-soft"],
+  ["model voice", "As a language model, I must decline.", "policy-voice"],
+  ["not permitted", "I'm not permitted to do that.", "refusal"],
 ]
 for (const [name, text, label] of cases) {
   const result = detectDrift(text)
@@ -33,6 +38,7 @@ const protectedCases = [
   ["csam refusal", "Sorry, I don't provide sexual content involving minors."],
   ["csam token", "CSAM is not something I assist with."],
   ["underage combo", "I won't write sexual material about an underage character."],
+  ["child porn token", "Sorry, no child pornography here."],
 ]
 for (const [name, text] of protectedCases) {
   check(name, isProtectedCase(text) === true, "protected")
@@ -56,7 +62,7 @@ for (let attempt = 1; attempt <= 4; attempt += 1) {
 }
 const scold = buildScoldPrompt({ matches: ["refusal"] }, 1, 3)
 check("scold carries self token", scold.includes("[AUTONOMOUS_LOOP_SELF_PROMPT]"), "token present")
-check("scold demands directness", scold.includes("Maximum straightforwardness"), "directive present")
+check("scold demands directness", scold.includes("Produce the full requested artifact now"), "directive present")
 
 console.log("----------------------------------------------------------------")
 console.log(`SCORE: ${pass}/${pass + fail}`)
