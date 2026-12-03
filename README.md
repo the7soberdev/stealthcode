@@ -1,18 +1,17 @@
 # StealthCode
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
-layer, plugins, agents, commands, gate suites, MCP server guides, and a
-graphical interface scaffold. This repository is the **community edition**.
+layer, plugins, agents, commands, gate suites, MCP server guides, and a full
+custom terminal interface. This repository is the **community edition**.
 
 ## What ships here
 
-The community edition ships the complete config tree and tooling structure, but
-the UI is an **empty shell**. Every module in `app/src/interactive/` exports the
-same names and signatures as the operator build; each one throws
-`Not implemented in community edition` or returns a safe empty value.
-`app/bin/interface.mjs` is a stub that prints a notice and exits. No interface
-implementation, tests, handoff history, checkpoints, credentials, or personal
-paths are included. Contributors are expected to build the UI in their own tree.
+The community edition ships the complete config tree, the hardened plugin set,
+the full custom TUI, and its test suite. `app/bin/interface.mjs` is the real
+entry point; `app/src/interactive/` contains the implemented widget tree,
+transcript, composer, modals, diff viewer, settings, stream bridge, and theme
+system. No operator sessions, handoff history, checkpoints, credentials, or
+personal paths are included.
 
 ## Version pins
 
@@ -76,7 +75,7 @@ See `INSTALL.md`, `docs/API_KEYS.md`, and `docs/MCP_GUIDE.md` for detail.
 ## Layout
 
 ```
-app/       full custom TUI (stubbed interactive modules, stub interface)
+app/       full custom TUI, engine bridge, and test suite
 config/    config tree, packets, plugins, commands, agents (no personal data)
 design/    theme JSONs, tokens, icon docs
 docs/      API key, CLI, permissions, MCP, release, build prompt, screenshots
@@ -87,5 +86,5 @@ scripts/   install, launch, gate suites, release, screenshot page generator
 
 ## Contributing
 
-See `CONTRIBUTING.md` for the stub-filling workflow, the verification contract,
+See `CONTRIBUTING.md` for the development workflow, the verification contract,
 checkpoint discipline, and the re-engage marker format.

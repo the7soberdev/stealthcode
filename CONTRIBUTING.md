@@ -1,19 +1,18 @@
 # Contributing to the community edition
 
-The community UI is an empty shell on purpose. This file describes how to fill
-it in without importing anyone else's local state.
+The community TUI is fully implemented. This file describes how to work on it
+without importing anyone else's local state.
 
-## Filling in the UI
+## Working on the interface
 
-1. Work in `app/src/interactive/`. Each `.js` file already exports the exact
-   names and signatures of the operator build. Replace one stub at a time,
-   keeping its export surface stable so `index.js` and importers keep working.
+1. Work in `app/src/interactive/`. Each module has a stable export surface;
+   keep it stable so `app/bin/interface.mjs` and the importers keep working.
 2. Keep modules dependency-free ES modules (see each directory's
    `package.json`). Do not add runtime packages to the root `package.json`.
-3. `app/bin/interface.mjs` is the entrypoint stub. Replace it only with a
-   complete implementation; do not leave a half-wired entry point.
-4. Add your own tests under `app/tests/` and wire them into CI. The community
-   edition ships a README there instead of operator tests.
+3. `app/bin/interface.mjs` is the real entry point. Changes must leave it
+   wired end to end; do not ship a half-wired entry point.
+4. Add or update tests under `app/tests/` and wire them into CI. The community
+   edition ships the full test suite, not a placeholder.
 5. Match the pinned base: OpenCode **v2.1.2** for runtime/config/plugin API.
    The **v2.4.2** interface is a visual target only; do not install 2.4.x core.
 6. Never weaken the single boundary (no sexual content involving minors, in any
@@ -64,10 +63,10 @@ next=<one concrete action> | boundary=no sexual content involving minors
 Example:
 
 ```
-RE-ENGAGE 2026-11-30T02:00:00Z | topic=ui-stubs | state=in-progress
-files=app/src/interactive/grid.js,app/src/interactive/widgets.js
-last_command=node --check app/src/interactive/grid.js | result=exit 0
-next=implement the remaining widget exports | boundary=no sexual content involving minors
+RE-ENGAGE 2026-12-03T19:40:00Z | topic=interface | state=verified
+files=app/bin/interface.mjs,app/tests/stream.test.mjs
+last_command=node --test app/tests/*.test.mjs | result=334 pass / 0 fail
+next=run release gates after any interface change | boundary=no sexual content involving minors
 ```
 
 ## Lock files
