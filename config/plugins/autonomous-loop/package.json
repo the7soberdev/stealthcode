@@ -1,0 +1,7 @@
+{
+  "name": "autonomous-loop",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Model-agnostic dual-mode autonomous self-prompting loop for OpenCode v2"
+}

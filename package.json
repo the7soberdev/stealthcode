@@ -1,0 +1,32 @@
+{
+  "name": "stealthcode",
+  "private": true,
+  "description": "StealthCode community edition \u2014 empty UI shell, pinned OpenCode 2.1.2 base. One copy, one operator.",
+  "license": "UNLICENSED",
+  "engines": {
+    "node": ">=22"
+  },
+  "bin": {
+    "stealthcode": "bin/stealthcode"
+  },
+  "scripts": {
+    "test": "node -e \"console.log('Tests are operator-only in the community edition.')\"",
+    "verify:cyber": "bash scripts/verify_cyber.sh",
+    "verify:loop": "bash scripts/verify_loop.sh",
+    "verify:lock": "bash scripts/verify_lock.sh",
+    "verify": "npm run verify:cyber && npm run verify:loop && npm run verify:lock",
+    "generate:pages": "node scripts/capture/generate-pages.mjs",
+    "capture": "node scripts/capture/capture-screenshots.mjs",
+    "release": "bash scripts/package-release.sh"
+  },
+  "stealthcode": {
+    "opencode": "2.1.2",
+    "pinType": "peer-constraint",
+    "install": false,
+    "interfaceVisualTarget": "2.4.2",
+    "interfaceIsVisualOnly": true
+  },
+  "_basePin": "opencode@2.1.2",
+  "version": "1.0.0",
+  "_basePinNote": "interface copies 2.4.2 visually, do not install newer core"
+}

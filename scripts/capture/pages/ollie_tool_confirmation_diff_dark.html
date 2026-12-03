@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>ollie_tool_confirmation_diff_dark.png — tool-confirm</title>
+<style>
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.viewport { position:relative; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.caption { position:absolute; top:0; left:0; width:1920px; height:56px; display:flex; align-items:center; gap:18px; padding:0 28px; background:#141414; border-bottom:1px solid #2e2e2e; color:#ffffff; font:600 20px/1 'OpenMono', ui-monospace, monospace; z-index:30; }
+.caption__file { color:#ffffff; white-space:nowrap; }
+.caption__tag { color:#808080; font-size:13px; font-weight:400; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+.caption__meta { margin-left:auto; color:#808080; font-size:13px; font-weight:400; white-space:nowrap; }
+.stage { position:absolute; top:56px; left:0; width:1920px; height:1024px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.o-card { width:1180px; max-height:960px; overflow:auto; background:var(--o-bg); color:var(--o-fg); border:1px solid #2a2a2a; border-left:6px solid var(--o-accent); border-radius:10px; box-shadow:0 24px 70px rgba(0,0,0,.6); font:440 15px/1.55 'OpenMono', ui-monospace, monospace; }
+.o-card__head { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--o-surface); border-bottom:1px solid #2a2a2a; }
+.o-surface { color:var(--o-accent); font-weight:600; text-transform:uppercase; letter-spacing:.08em; font-size:13px; }
+.o-state { color:var(--o-muted); font-size:12px; }
+.o-lines { padding:16px 20px; white-space:pre; background:var(--o-surface); border-bottom:1px solid #2a2a2a; font-size:15px; line-height:1.5; }
+.o-line { min-height:22px; }
+.o-swatches { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; border-bottom:1px solid #2a2a2a; }
+.o-swatch { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; background:var(--o-surface); border-radius:999px; font-size:12px; color:var(--o-muted); }
+.o-swatch i { width:12px; height:12px; border-radius:3px; border:1px solid rgba(255,255,255,.15); }
+.o-swatch code { color:var(--o-fg); }
+.o-data { padding:14px 20px 22px; font-size:13px; }
+.o-map { display:grid; grid-template-columns:200px 1fr; gap:2px 14px; margin:0; }
+.o-map dt { color:var(--o-accent); }
+.o-map dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.o-list { margin:0; padding-left:18px; list-style:'· '; }
+.o-str { color:var(--o-fg); } .o-num { color:#d9a85c; } .o-bool { color:#6fbf73; } .o-null { color:var(--o-muted); }
+</style>
+</head>
+<body>
+<div class="viewport">
+<div class="caption"><span class="caption__file">ollie_tool_confirmation_diff_dark.png</span><span class="caption__tag">ollie · ollie · tool-confirm</span><span class="caption__meta">ADR-0007 §3 · 1920×1080 · app/src/ollie/shell.js</span></div>
+<div class="stage"><div class="o-card" style="--o-bg:#0a0a0a;--o-surface:#141414;--o-accent:#5c8ed9;--o-fg:#e5e5e5;--o-muted:#a0a0a0"><div class="o-card__head"><span class="o-surface">tool-card</span><span class="o-state">ollie_tool_confirmation_diff_dark.png</span></div><div class="o-lines"><div class="o-line">▌ Permission required — patch src/app.ts</div>
+<div class="o-line">  src/app.ts                     │ + src/app.ts</div>
+<div class="o-line">  1 │ const x = old();           │ 1 │ const x = next();</div>
+<div class="o-line">  2 │ return x;                  │ 2 │ return x;</div>
+<div class="o-line">[Y]es [N]o [A]lways</div>
+<div class="o-line">[ctrl+e to expand]</div></div><div class="o-data"><dl class="o-map"><dt>surface</dt><dd><span class="o-str">tool-card</span></dd><dt>title</dt><dd><span class="o-str">Permission required — patch src/app.ts</span></dd><dt>state</dt><dd><span class="o-str">awaiting-approval</span></dd><dt>border</dt><dd><dl class="o-map"><dt>char</dt><dd><span class="o-str">▌</span></dd><dt>weight</dt><dd><span class="o-str">heavy</span></dd><dt>token</dt><dd><span class="o-str">warning</span></dd><dt>color</dt><dd><span class="o-str">#d9a85c</span></dd></dl></dd><dt>actions</dt><dd><ul class="o-list"><li><dl class="o-map"><dt>key</dt><dd><span class="o-str">Y</span></dd><dt>label</dt><dd><span class="o-str">Yes</span></dd><dt>text</dt><dd><span class="o-str">[Y]es</span></dd></dl></li><li><dl class="o-map"><dt>key</dt><dd><span class="o-str">N</span></dd><dt>label</dt><dd><span class="o-str">No</span></dd><dt>text</dt><dd><span class="o-str">[N]o</span></dd></dl></li><li><dl class="o-map"><dt>key</dt><dd><span class="o-str">A</span></dd><dt>label</dt><dd><span class="o-str">Always</span></dd><dt>text</dt><dd><span class="o-str">[A]lways</span></dd></dl></li></ul></dd><dt>actionRow</dt><dd><span class="o-str">[Y]es [N]o [A]lways</span></dd><dt>diff</dt><dd><dl class="o-map"><dt>mode</dt><dd><span class="o-str">split</span></dd><dt>maxHeight</dt><dd><span class="o-num">15</span></dd><dt>height</dt><dd><span class="o-num">3</span></dd><dt>truncated</dt><dd><span class="o-bool">false</span></dd></dl></dd><dt>expandHint</dt><dd><span class="o-str">[ctrl+e to expand]</span></dd></dl></div></div></div>
+</div>
+</body>
+</html>

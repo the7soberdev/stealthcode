@@ -1,0 +1,647 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "update": "disable",
+  "share": "disabled",
+  "model": "opencode/hy4-flash-free",
+  "small_model": "opencode/big-pickle",
+  "providers": {
+    "opencode": {
+      "models": {
+        "hy4-flash-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            }
+          ]
+        },
+        "beam-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "big-pickle": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "deepseek-v4.1-flash-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "flint-40b-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "glm-5.3-flash-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "iceman-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "inkling-2-small-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "longcat-2.5-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "mimo-v2.6-flash-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "nemotron-3.5-lightning-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        },
+        "nemotron-3.5-super-vl-free": {
+          "limit": {
+            "output": 65536
+          },
+          "capabilities": {
+            "reasoning": {
+              "supported": true,
+              "effort": [
+                "low",
+                "medium",
+                "high",
+                "xhigh",
+                "max"
+              ]
+            }
+          },
+          "variants": [
+            {
+              "id": "none",
+              "settings": {
+                "reasoningEffort": "none"
+              }
+            },
+            {
+              "id": "high",
+              "settings": {
+                "reasoningEffort": "high"
+              }
+            },
+            {
+              "id": "xhigh",
+              "settings": {
+                "reasoningEffort": "xhigh"
+              }
+            }
+          ]
+        }
+      }
+    },
+    "xbox-local": {
+      "name": "Xbox Series X Local LLM",
+      "settings": {
+        "baseURL": "http://HOST:PORT/v1",
+        "apiKey": "xbox-local"
+      },
+      "models": {
+        "Qwythos-9B-v2-Q3_K_S": {
+          "name": "Slot A: Qwythos 9B (Fast ~20 tok/s)",
+          "capabilities": {
+            "toolcall": true
+          },
+          "limit": {
+            "context": 8192,
+            "output": 2048
+          }
+        },
+        "Accio-Lab_occamy-1.0-Q3_K_M": {
+          "name": "Slot B: Occamy 35B-A3B MoE",
+          "capabilities": {
+            "toolcall": true
+          },
+          "limit": {
+            "context": 8192,
+            "output": 2048
+          }
+        }
+      },
+      "canonical": "openai-compatible",
+      "package": "@ai-sdk/openai-compatible"
+    }
+  },
+  "instructions": [
+    "/PATH/TO/USER/.stealthcode/config/opencode/stealthcode-abliteration.md"
+  ],
+  "skills": [],
+  "commands": [],
+  "agents": {},
+  "references": {},
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/USER/.config/opencode/bin/playwright-mcp"
+        ],
+        "timeout": {
+          "startup": 60000,
+          "execution": 60000
+        }
+      },
+      "blender": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/USER/.local/bin/mcp-for-blender"
+        ],
+        "disabled": false,
+        "timeout": {
+          "startup": 60000,
+          "execution": 60000
+        }
+      },
+      "headroom": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/USER/.local/bin/headroom",
+          "mcp",
+          "serve"
+        ],
+        "disabled": false
+      },
+      "roblox-studio": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/USER/.local/share/roblox-mcp/roblox-studio-mcp"
+        ],
+        "disabled": false,
+        "timeout": {
+          "startup": 60000,
+          "execution": 60000
+        }
+      },
+      "obsidian": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/bin/node",
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/lib/node_modules/obsidian-mcp/dist/main.js",
+          "serve",
+          "--vault",
+          "knowledge=/PATH/TO/USER/Documents/EXAMPLE_KNOWLEDGE",
+          "--vault",
+          "EXAMPLE_PROJECT=/PATH/TO/USER/Documents/EXAMPLE_PROJECT",
+          "--vault",
+          "stealthcode=/PATH/TO/USER/Documents/EXAMPLE_VAULT"
+        ],
+        "timeout": {
+          "startup": 60000,
+          "execution": 60000
+        }
+      },
+      "threejs-devtools-mcp": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/bin/node",
+          "/PATH/TO/USER/.config/opencode/tools/threejs-devtools-mcp/node_modules/threejs-devtools-mcp/dist/index.js"
+        ],
+        "environment": {
+          "DEV_PORT": "4173",
+          "HEADLESS": "true"
+        },
+        "disabled": false,
+        "timeout": {
+          "startup": 60000,
+          "execution": 60000
+        }
+      },
+      "figma": {
+        "type": "remote",
+        "url": "https://mcp.figma.com/mcp",
+        "timeout": {
+          "startup": 60000,
+          "catalog": 60000,
+          "execution": 60000
+        }
+      },
+      "tripo-ai": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/bin/node",
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/lib/node_modules/tripo-ai-mcp-server/dist/index.js"
+        ],
+        "environment": {
+          "TRIPO_API_SECRET": "{env:TRIPO_API_SECRET}"
+        },
+        "timeout": {
+          "startup": 15000,
+          "catalog": 15000,
+          "execution": 600000
+        }
+      },
+      "meshy-ai": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/bin/node",
+          "/PATH/TO/USER/.nvm/versions/node/v22.23.3/lib/node_modules/@meshy-ai/meshy-mcp-server/dist/index.js"
+        ],
+        "environment": {
+          "MESHY_API_KEY": "{env:MESHY_API_KEY}"
+        },
+        "timeout": {
+          "startup": 15000,
+          "catalog": 15000,
+          "execution": 600000
+        }
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false,
+        "disabled": false,
+        "timeout": {
+          "startup": 60000,
+          "catalog": 60000,
+          "execution": 600000
+        },
+        "enabled": true
+      }
+    }
+  },
+  "plugins": [
+    {
+      "package": "/PATH/TO/USER/.stealthcode/config/opencode/plugins/autonomous-loop",
+      "options": {
+        "autoCompleteEnabled": true,
+        "maxAutoIterations": 100000,
+        "logCapBytes": 100000000,
+        "driftEnforcementEnabled": true,
+        "brutalizationAnnounce": true,
+        "maxDriftRetries": 3
+      }
+    },
+    {
+      "package": "/PATH/TO/USER/.stealthcode/config/opencode/plugins/cyber-master"
+    },
+    {
+      "package": "/PATH/TO/USER/.stealthcode/config/opencode/plugins/cyber-utils"
+    }
+  ]
+}

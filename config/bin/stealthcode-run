@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# One-shot prompt in a terminal window; window stays open so output is readable.
+set -euo pipefail
+if [[ $# -eq 0 ]]; then
+  printf 'usage: stealthcode-run <prompt...>\n' >&2
+  exit 2
+fi
+SC="$HOME/.stealthcode/bin/stealthcode"
+CMD=( "$SC" run "$@" )
+if command -v kitty >/dev/null 2>&1; then
+  exec kitty --title "StealthCode | one-shot" --instance-group stealthcode \
+    sh -c '"$@"; printf "\n[done] press Enter to close\n"; read -r _' sh "${CMD[@]}"
+elif command -v xfce4-terminal >/dev/null 2>&1; then
+  exec xfce4-terminal --title="StealthCode | one-shot" \
+    -e sh -c '"$@"; printf "\n[done] press Enter to close\n"; read -r _' sh "${CMD[@]}"
+else
+  "${CMD[@]}"
+fi

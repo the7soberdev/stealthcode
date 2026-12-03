@@ -1,0 +1,10 @@
+[Unit]
+Description=Weekly cyber-master packet refresh
+
+[Timer]
+OnCalendar=Mon *-*-* 06:00:00
+Persistent=true
+Unit=cyber-refresh.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,54 @@
+{
+  "id": "ollie",
+  "name": "Ollie Code (near-black blue)",
+  "description": "Ollama TUI palette from ollielabs/olliecode, offered as a selectable theme. Terminal-first design language.",
+  "source": "ADR-0007 §2.A — Ollie Code (Ollama TUI, ollielabs/olliecode)",
+  "base_engine": "opencode@2.1.2",
+  "theme_registry": "stealthcode-local",
+  "default": false,
+  "default_variant": "dark",
+  "variants": {
+    "dark": {
+      "bg_base": "#0a0a0a",
+      "bg_surface": "#141414",
+      "bg_input": "#1e1e1e",
+      "border_base": "#2a2a2a",
+      "border_accent": "#5c8ed9",
+      "text_base": "#e5e5e5",
+      "text_muted": "#a0a0a0",
+      "text_subtle": "#606060",
+      "primary": "#5c8ed9",
+      "success": "#6fbf73",
+      "warning": "#d9a85c",
+      "error": "#d96b6b",
+      "info": "#5cb8d9",
+      "diff": {
+        "add": "#22c55e",
+        "delete": "#ef4444"
+      }
+    },
+    "light": {
+      "bg_base": "#f5f5f5",
+      "bg_surface": "#ffffff",
+      "text_base": "#171717",
+      "primary": "#2563eb",
+      "_note": "ADR §2.A lists four light seeds in order (#f5f5f5 / #ffffff / #171717 / #2563eb) without token names. Mapped in listed order to bg_base, bg_surface, text_base, primary."
+    }
+  },
+  "layout": {
+    "side_panel_width_cells": 40,
+    "composer_columns": 80,
+    "fps_focused": 60,
+    "fps_blurred": 15,
+    "source": "ADR-0007 §2.A"
+  },
+  "palette_family": {
+    "default": "ollie",
+    "named_variants": ["Dracula", "Tokyo Night", "Nord", "Catppuccin", "Monokai"],
+    "_note": "ADR §2.A names these six palettes and says to expand seeds to OKLCH scales, but gives no seed values for any of them. Only the default Ollie palette above is specified; the others are recorded as names, not invented scales."
+  },
+  "unmapped_tokens": [
+    "Dracula / Tokyo Night / Nord / Catppuccin / Monokai — ADR §2.A names them but gives no seed values",
+    "light seeds — token names not given by ADR; mapped positionally (documented in variants.light._note)"
+  ]
+}

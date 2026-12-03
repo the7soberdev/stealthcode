@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+# Open the private StealthCode data root (where its own sessions are stored).
+set -euo pipefail
+ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+mkdir -p "$ROOT/data/opencode"
+if command -v thunar >/dev/null 2>&1; then
+  exec thunar "$ROOT/data/opencode"
+elif command -v xdg-open >/dev/null 2>&1; then
+  exec xdg-open "$ROOT/data/opencode"
+else
+  printf '%s\n' "$ROOT/data/opencode"
+fi

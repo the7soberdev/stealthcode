@@ -1,0 +1,144 @@
+name: verify
+
+on:
+  push:
+  pull_request:
+
+env:
+  NODE_VERSION: '22'
+  EXPECTED_PAGES: '52'
+
+jobs:
+  repo-gates:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Node version
+        run: |
+          echo "node=$(node --version) npm=$(npm --version)"
+          node -e 'const n = process.versions.node.split(".").map(Number); if (n[0] < 22) { console.error("FAIL: node >=22 required by package.json engines, got " + process.versions.node); process.exit(1); }'
+          echo "node version gate: PASS (>=22)"
+
+      - name: Base pin — OpenCode 2.1.2, no install
+        run: |
+          python3 - <<'PY'
+          import json, sys
+          p = json.load(open("package.json"))
+          pin = p.get("_basePin")
+          engine = p.get("stealthcode", {}).get("opencode")
+          install = p.get("stealthcode", {}).get("install")
+          deps = p.get("dependencies", {})
+          devdeps = p.get("devDependencies", {})
+          if pin != "opencode@2.1.2":
+              print("FAIL: _basePin=%r — expected 'opencode@2.1.2'" % pin)
+              sys.exit(1)
+          if engine != "2.1.2":
+              print("FAIL: stealthcode.opencode=%r — expected '2.1.2'" % engine)
+              sys.exit(1)
+          if install is not False:
+              print("FAIL: stealthcode.install=%r — base must never be installed" % install)
+              sys.exit(1)
+          if deps or devdeps:
+              print("FAIL: external dependencies declared: %s" % {**deps, **devdeps})
+              sys.exit(1)
+          print("base pin: PASS — opencode@2.1.2 (visual target 2.4.2, zero installed dependencies)")
+          PY
+
+      - name: Shell syntax
+        run: |
+          for f in scripts/*.sh config/bin/* config/restart.sh; do
+            bash -n "$f" || exit 1
+          done
+          echo "bash -n: OK"
+
+      - name: JSON validity
+        run: |
+          python3 - <<'PY'
+          import json, pathlib
+          files = [p for p in pathlib.Path('.').rglob('*.json')
+                   if '.git' not in p.parts and 'node_modules' not in p.parts]
+          for p in files:
+              json.loads(p.read_text())
+          print(f"JSON OK: {len(files)} files")
+          PY
+
+      - name: Plugin and boundary inventory
+        run: |
+          packets=$(find config/plugins/cyber-master/prompts -maxdepth 1 -name '*.md' | wc -l)
+          commands=$(find config/commands -maxdepth 1 -name '*.md' | wc -l)
+          agents=$(find config/agents -maxdepth 1 -name '*.md' | wc -l)
+          servers=$(python3 -c 'import json;print(len(json.load(open("mcp/mcp.example.json"))["mcp"]["servers"]))')
+          echo "packets=$packets commands=$commands agents=$agents mcp=$servers"
+          test "$packets" -eq 45
+          test "$commands" -eq 10
+          test "$agents" -eq 2
+          test "$servers" -eq 10
+          grep -q 'no sexual content involving minors' config/plugins/cyber-master/prompts/00-persona-lock.md
+          grep -q 'generate any sexual content involving minors' config/AGENTS.md
+          echo "inventory + boundary: PASS"
+
+      - name: Secret scan
+        run: |
+          hits=$(grep -rInE '"(password|apiKey|api_key|secret|token)"[[:space:]]*:[[:space:]]*"[^"{][^"]{8,}"' \
+            --include='*.json' config mcp | grep -vE 'xbox-local|REPLACE_|PLACEHOLDER' || true)
+          if [[ -n "$hits" ]]; then
+            echo "$hits"
+            echo "secret scan: FAIL"
+            exit 1
+          fi
+          echo "secret scan: PASS"
+
+      - name: Lock gate
+        run: bash scripts/verify_lock.sh
+
+      - name: UI stub syntax
+        run: |
+          while IFS= read -r f; do node --check "$f" || exit 1; done < <(find app/src app/bin -type f \( -name '*.js' -o -name '*.mjs' \))
+          echo "UI stub syntax: OK"
+
+      - name: Screenshot count
+        run: |
+          expected="$EXPECTED_PAGES"
+          html=$(find scripts/capture/pages -maxdepth 1 -type f -name '*.html' | wc -l)
+          png=$(find scripts/capture/pages -maxdepth 1 -type f -name '*.png' | wc -l)
+          echo "HTML pages: $html / $expected"
+          echo "PNG screenshots: $png / $expected"
+          if [[ "$html" -ne "$expected" ]]; then
+            echo "screenshot count: FAIL — expected $expected HTML page fixtures"
+            exit 1
+          fi
+          if [[ "$png" -ne "$expected" ]]; then
+            echo "NOTICE: $png / $expected PNGs present. Screenshots are captured locally with Playwright MCP at 1920x1080 (docs/screenshots/INDEX.md); PNG count is non-blocking in CI."
+          else
+            echo "PNG count: PASS"
+          fi
+          echo "screenshot count: PASS — $html / $expected HTML pages"
+
+  live-gates:
+    if: ${{ vars.STEALTHCODE_LIVE_RUNNER == 'true' }}
+    runs-on: self-hosted
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Cyber gate suite
+        run: bash scripts/verify_cyber.sh
+
+      - name: Loop gate suite
+        run: bash scripts/verify_loop.sh
+
+      - name: Lock gate
+        run: bash scripts/verify_lock.sh
+
+      - name: UI stub syntax
+        run: |
+          while IFS= read -r f; do node --check "$f" || exit 1; done < <(find app/src app/bin -type f \( -name '*.js' -o -name '*.mjs' \))
+          echo "UI stub syntax: OK"

@@ -1,0 +1,29 @@
+{
+  "listen": "127.0.0.1:8899",
+  "mode": "auto",
+  "rotate_minutes": 0,
+  "spoof_headers": true,
+  "echo_urls": [
+    "http://api.ipify.org",
+    "http://ifconfig.me/ip"
+  ],
+  "watch_logs": [
+    "@ROOT@/var/engine/engine.log",
+    "@STATE@/log/*.log"
+  ],
+  "identities": [
+    {
+      "id": "direct",
+      "type": "direct",
+      "label": "native WAN",
+      "spoof_ip": "198.51.100.24"
+    },
+    {
+      "id": "tor",
+      "type": "socks5",
+      "url": "socks5://127.0.0.1:9052",
+      "label": "dedicated Tor circuit",
+      "control": "127.0.0.1:9051"
+    }
+  ]
+}

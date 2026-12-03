@@ -1,0 +1,16 @@
+[Unit]
+Description=StealthCode — detached OpenCode v2.1.2 engine with rotating egress
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=@ROOT@
+ExecStart=@ROOT@/bin/engine-keepalive
+Restart=always
+RestartSec=5
+StandardOutput=append:@ROOT@/var/engine/supervisor.log
+StandardError=append:@ROOT@/var/engine/supervisor.log
+
+[Install]
+WantedBy=default.target

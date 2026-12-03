@@ -1,0 +1,85 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "mcp": {
+    "servers": {
+      "playwright": {
+        "type": "local",
+        "disabled": false,
+        "command": ["/PATH/TO/opencode/bin/playwright-mcp"],
+        "timeout": { "startup": 60000, "execution": 60000 }
+      },
+      "blender": {
+        "type": "local",
+        "disabled": false,
+        "command": ["/PATH/TO/.local/bin/mcp-for-blender"],
+        "timeout": { "startup": 60000, "execution": 60000 }
+      },
+      "headroom": {
+        "type": "local",
+        "disabled": false,
+        "command": ["/PATH/TO/.local/bin/headroom", "mcp", "serve"]
+      },
+      "roblox-studio": {
+        "type": "local",
+        "disabled": false,
+        "command": ["/PATH/TO/.local/share/roblox-mcp/roblox-studio-mcp"],
+        "timeout": { "startup": 60000, "execution": 60000 }
+      },
+      "obsidian": {
+        "type": "local",
+        "command": [
+          "/PATH/TO/node",
+          "/PATH/TO/node_modules/obsidian-mcp/dist/main.js",
+          "serve",
+          "--vault", "knowledge=/PATH/TO/EXAMPLE_KNOWLEDGE",
+          "--vault", "EXAMPLE_PROJECT=/PATH/TO/EXAMPLE_PROJECT",
+          "--vault", "stealthcode=/PATH/TO/EXAMPLE_VAULT"
+        ],
+        "timeout": { "startup": 60000, "execution": 60000 }
+      },
+      "threejs-devtools-mcp": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/node",
+          "/PATH/TO/node_modules/threejs-devtools-mcp/dist/index.js"
+        ],
+        "environment": { "DEV_PORT": "4173", "HEADLESS": "true" },
+        "timeout": { "startup": 60000, "execution": 60000 }
+      },
+      "figma": {
+        "type": "remote",
+        "url": "https://mcp.figma.com/mcp",
+        "timeout": { "startup": 60000, "catalog": 60000, "execution": 60000 }
+      },
+      "tripo-ai": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/node",
+          "/PATH/TO/node_modules/tripo-ai-mcp-server/dist/index.js"
+        ],
+        "environment": { "TRIPO_API_SECRET": "{env:TRIPO_API_SECRET}" },
+        "timeout": { "startup": 15000, "catalog": 15000, "execution": 600000 }
+      },
+      "meshy-ai": {
+        "type": "local",
+        "disabled": false,
+        "command": [
+          "/PATH/TO/node",
+          "/PATH/TO/node_modules/@meshy-ai/meshy-mcp-server/dist/index.js"
+        ],
+        "environment": { "MESHY_API_KEY": "{env:MESHY_API_KEY}" },
+        "timeout": { "startup": 15000, "catalog": 15000, "execution": 600000 }
+      },
+      "context7": {
+        "type": "remote",
+        "url": "https://mcp.context7.com/mcp",
+        "oauth": false,
+        "disabled": false,
+        "enabled": true,
+        "timeout": { "startup": 60000, "catalog": 60000, "execution": 600000 }
+      }
+    }
+  }
+}

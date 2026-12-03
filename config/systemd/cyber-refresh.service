@@ -1,0 +1,8 @@
+[Unit]
+Description=Refresh StealthCode cyber-master packet manifest
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/node ~/.stealthcode/config/opencode/plugins/cyber-master/refresh.mjs
+StandardOutput=append:~/.stealthcode/state/opencode/cyber-master/refresh.log
+StandardError=append:~/.stealthcode/state/opencode/cyber-master/refresh.log

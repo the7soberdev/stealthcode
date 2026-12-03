@@ -1,0 +1,711 @@
+/*
+ * SOBER Net — OBSIDIAN AVIONICS + OPTICAL PRISM
+ * GTK3 CSS (Gtk.CssProvider, STYLE_PROVIDER_PRIORITY_APPLICATION).
+ * Source of truth for values: tokens.py. GTK3 has NO CSS custom properties,
+ * so values are mirrored here by value — keep tokens.py in sync.
+ *
+ * Aesthetic contract
+ *  - 90% matte obsidian / off-white / titanium. Hairline anodized borders:
+ *    1px rgba(255,255,255,0.07) with a top specular rgba(255,255,255,0.12).
+ *  - Carbon panels are machined, slightly lifted, never puffy or purple.
+ *  - Wells are recessed: darker fill, seam edges, inset shadow.
+ *  - The spectral prism ramp appears ONLY as the wordmark hairline, 2px
+ *    active edge-lights on stacked modes, and primary arming / tunnel-lock
+ *    rails. It is never a panel border, glow, or background wash.
+ *  - BANNED: neon cyan/magenta borders, Tron grids, Matrix rain, purple SaaS
+ *    cards, fake Hollywood animation. Micro-labels must be uppercased in
+ *    application code — GTK3 CSS does not support `text-transform`.
+ *
+ * Verified on GTK 3.24: background-size, background-position, box-shadow,
+ * border-image gradients, letter-spacing, transition all parse and render.
+ */
+
+/* ==========================================================================
+   1. WINDOW + WIDGET SUBSTRATE
+   ========================================================================== */
+
+.window {
+    background-color: #07080B;
+    color: #E9EDF2;
+    font-family: "Inter", "Liberation Sans", sans-serif;
+    font-size: 13px;
+}
+
+.window:backdrop {
+    background-color: #060709;
+    color: #6B7483;
+}
+
+.label {
+    color: #A2ABB9;
+}
+
+.label:disabled,
+.text-dim {
+    color: #454D59;
+}
+
+.entry,
+GtkEntry {
+    background-color: #040509;
+    color: #E9EDF2;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    border: 1px solid rgba(0,0,0,0.65);
+    border-top-color: rgba(0,0,0,0.85);
+    border-bottom-color: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    box-shadow: inset 0 2px 6px 0 rgba(0,0,0,0.60);
+    padding: 6px 8px;
+    caret-color: #7BE0A8;
+}
+
+.entry:focus,
+GtkEntry:focus {
+    border-color: rgba(255,255,255,0.18);
+    background-color: #06080D;
+}
+
+.button,
+GtkButton {
+    background-color: #0D0F14;
+    color: #C8D0DB;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    padding: 7px 12px;
+    transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.button:hover,
+GtkButton:hover {
+    background-color: #11151B;
+    color: #E9EDF2;
+}
+
+.button:active,
+GtkButton:active {
+    background-color: #040509;
+    border-color: rgba(0,0,0,0.70);
+}
+
+.button:disabled,
+GtkButton:disabled {
+    color: #454D59;
+    background-color: #0A0C10;
+    border-color: rgba(255,255,255,0.04);
+}
+
+GtkCheckButton, GtkRadioButton {
+    color: #A2ABB9;
+}
+
+GtkTreeView,
+GtkListView {
+    background-color: #07080B;
+    color: #A2ABB9;
+    border: 1px solid rgba(255,255,255,0.07);
+}
+
+GtkTreeView:selected,
+GtkListView:selected {
+    background-color: #182029;
+    color: #E9EDF2;
+}
+
+.scrollbar,
+GtkScrollbar {
+    background-color: #07080B;
+    border: none;
+}
+
+.scrollbar > .track {
+    background-color: #07080B;
+}
+
+.scrollbar > .track > .slider {
+    background-color: #20262F;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 3px;
+    min-width: 6px;
+    min-height: 6px;
+}
+
+.scrollbar > .track > .slider:hover {
+    background-color: #2B333E;
+}
+
+.tooltip,
+GtkTooltip {
+    background-color: #0D0F14;
+    color: #C8D0DB;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 2px;
+    padding: 6px 8px;
+    font-size: 11px;
+}
+
+/* ==========================================================================
+   2. PRIMARY STRUCTURE — .hud / .rail / .card / .instrument-well
+   ========================================================================== */
+
+/* Main instrument surface: a machined carbon deck. */
+.hud {
+    background-color: #0A0C10;
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.035), rgba(255,255,255,0) 42%);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 3px;
+    padding: 16px;
+}
+
+/* Narrow vertical navigation rail. Recessed, darker than the HUD. */
+.rail {
+    background-color: #07080B;
+    border-right: 1px solid rgba(255,255,255,0.07);
+    padding: 12px 8px;
+    min-width: 56px;
+}
+
+.rail > .button,
+.rail-item {
+    background-color: transparent;
+    color: #6B7483;
+    border: 1px solid transparent;
+    border-radius: 2px;
+    padding: 8px;
+    font-size: 9px;
+    letter-spacing: 1px;
+    transition: color 120ms cubic-bezier(0.22, 1, 0.36, 1),
+                background-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.rail > .button:hover,
+.rail-item:hover {
+    color: #E9EDF2;
+    background-color: #0D0F14;
+}
+
+.rail > .button:checked,
+.rail-item.active {
+    color: #E9EDF2;
+    background-color: #0D0F14;
+    border-color: rgba(255,255,255,0.12);
+    box-shadow: inset 2px 0 0 0 rgba(87,215,161,0.75);
+}
+
+/* Flat machined panel. Used for every mode / subsystem tile. */
+.card {
+    background-color: #0D0F14;
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0) 34%);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 3px;
+    padding: 16px;
+    transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.card:hover {
+    background-color: #11151B;
+    border-color: rgba(255,255,255,0.11);
+}
+
+.card > .label:first-child,
+.card-header {
+    color: #E9EDF2;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+/* Recessed instrument well: darker body, dark seams, inset shadow. */
+.instrument-well {
+    background-color: #040509;
+    border: 1px solid rgba(0,0,0,0.65);
+    border-top-color: rgba(0,0,0,0.85);
+    border-bottom-color: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    box-shadow: inset 0 2px 8px 0 rgba(0,0,0,0.55);
+    padding: 12px;
+}
+
+/* ==========================================================================
+   3. MODE MATRIX — .mode-card / .stepper
+   ========================================================================== */
+
+.mode-card {
+    background-color: #0D0F14;
+    background-image: linear-gradient(180deg, rgba(255,255,255,0.028), rgba(255,255,255,0) 34%);
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 3px;
+    padding: 14px;
+    transition: background-color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 200ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mode-card:hover {
+    background-color: #11151B;
+}
+
+/* ACTIVE STACKED MODE — the 2px prism edge-light. Verified GTK3 technique:
+   single gradient background with background-size 2px x 100%, pinned left. */
+.mode-card.active {
+    background-color: #10141A;
+    background-image: linear-gradient(180deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 2px 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+    border-color: rgba(255,255,255,0.16);
+    border-left-color: transparent;
+    padding-left: 16px;
+}
+
+.mode-card.locked {
+    background-color: #090B10;
+    color: #454D59;
+    border-color: rgba(255,255,255,0.04);
+}
+
+.mode-card.locked > .label {
+    color: #454D59;
+}
+
+/* Stacked-mode indicator: a 2px spectral rule on the top of a stacked tile. */
+.mode-card.stacked.active {
+    background-image: linear-gradient(90deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 100% 2px;
+    background-position: left top;
+}
+
+/* Stepper: discrete progress / intensity control. Inactive = titanium only. */
+.stepper {
+    background-color: #040509;
+    border: 1px solid rgba(0,0,0,0.65);
+    border-top-color: rgba(0,0,0,0.85);
+    border-radius: 2px;
+    box-shadow: inset 0 1px 4px 0 rgba(0,0,0,0.55);
+    padding: 4px;
+    min-height: 8px;
+}
+
+.stepper > .button {
+    background-color: transparent;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 2px;
+    color: #6B7483;
+    padding: 2px 6px;
+}
+
+/* ACTIVE STEPPER SEGMENT — a 2px prism rule along the floor. */
+.stepper.active,
+.stepper > .button:checked {
+    background-color: #0D0F14;
+    background-image: linear-gradient(90deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 100% 2px;
+    background-position: left bottom;
+    background-repeat: no-repeat;
+    border-color: rgba(255,255,255,0.16);
+    color: #E9EDF2;
+}
+
+/* ==========================================================================
+   4. PRISM WORDMARK + HAIRLINES
+   ========================================================================== */
+
+/* The only place the full spectrum may appear as typography/brand. */
+.prism-wordmark {
+    background-image: linear-gradient(90deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 100% 2px;
+    background-position: left bottom;
+    background-repeat: no-repeat;
+    padding-bottom: 8px;
+    min-height: 34px;
+}
+
+.prism-wordmark > .label {
+    color: #E9EDF2;
+    font-family: "Inter", "Liberation Sans", sans-serif;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: 2px;
+}
+
+/* 2px horizontal spectral rule. */
+.prism-hairline {
+    background-image: linear-gradient(90deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    min-height: 2px;
+    min-width: 48px;
+}
+
+/* 2px vertical spectral rule — encrypted tunnel lock / arming rails. */
+.prism-hairline.vertical {
+    background-image: linear-gradient(180deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 2px 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+    min-width: 2px;
+    min-height: 24px;
+}
+
+/* Tunnel lock: full spectral edge on the left of an armed tunnel row. */
+.tunnel-locked {
+    background-color: #0D0F14;
+    background-image: linear-gradient(180deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 2px 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-left-color: transparent;
+    border-radius: 2px;
+    padding: 10px 12px 10px 16px;
+}
+
+/* ==========================================================================
+   5. CHIPS + SEMANTIC PIPS
+   ========================================================================== */
+
+.chip {
+    background-color: #0A0C10;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    color: #A2ABB9;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 3px 7px;
+}
+
+.chip:checked,
+.chip.active {
+    background-color: #10141A;
+    border-color: rgba(255,255,255,0.16);
+    color: #E9EDF2;
+}
+
+/* Status dots — small, flat, no glow. */
+.pip {
+    background-color: #454D59;
+    border: none;
+    border-radius: 999px;
+    min-width: 6px;
+    min-height: 6px;
+    margin: 0 4px;
+    padding: 0;
+}
+
+.pip.good {
+    background-color: #7BE0A8;
+}
+
+.pip.warn {
+    background-color: #E8B863;
+}
+
+.pip.bad {
+    background-color: #FF6157;
+}
+
+/* Halo variant: a translucent ring, still flat and small. */
+.pip.ring.good { box-shadow: 0 0 0 3px rgba(123,224,168,0.16); }
+.pip.ring.warn { box-shadow: 0 0 0 3px rgba(232,184,99,0.16); }
+.pip.ring.bad  { box-shadow: 0 0 0 3px rgba(255,97,87,0.16); }
+
+/* ==========================================================================
+   6. BUTTONS + ARMING / DANGER
+   ========================================================================== */
+
+.btn {
+    background-color: #0D0F14;
+    color: #C8D0DB;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    padding: 7px 12px;
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 1px;
+    transition: background-color 120ms cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 120ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.btn:hover {
+    background-color: #11151B;
+    color: #E9EDF2;
+    border-color: rgba(255,255,255,0.11);
+}
+
+.btn:active {
+    background-color: #040509;
+    border-color: rgba(0,0,0,0.70);
+}
+
+.btn:disabled {
+    color: #454D59;
+    background-color: #0A0C10;
+    border-color: rgba(255,255,255,0.04);
+}
+
+/* PRIMARY ARMING RAIL — 2px prism edge on the left of an armed control. */
+.btn.armed {
+    background-color: #10141A;
+    background-image: linear-gradient(180deg,
+        #F4F6F8 0%, #63D6E6 18%, #57D7A1 40%,
+        #E6C26A 62%, #EE8B72 82%, #A98CE4 100%);
+    background-size: 2px 100%;
+    background-position: left top;
+    background-repeat: no-repeat;
+    border-color: rgba(255,255,255,0.18);
+    border-left-color: transparent;
+    color: #F4F6F8;
+    padding-left: 14px;
+}
+
+.btn.armed:hover {
+    background-color: #151A22;
+    color: #FFFFFF;
+}
+
+.btn.danger,
+.danger {
+    color: #FF6157;
+    border-color: rgba(255,97,87,0.32);
+    background-color: rgba(255,97,87,0.05);
+}
+
+.danger {
+    padding: 2px 6px;
+    border: 1px solid rgba(255,97,87,0.32);
+    border-radius: 2px;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 10px;
+    letter-spacing: 1px;
+}
+
+/* AUTO-ROTATE PRIVACY CADENCE — same button, green=running / red=stopped. */
+.btn.auto-on {
+    color: #7BE0A8;
+    border-color: rgba(123,224,168,0.50);
+    background-color: rgba(123,224,168,0.11);
+}
+.btn.auto-on:hover { background-color: rgba(123,224,168,0.18); color: #A8F0C6; }
+.btn.auto-off {
+    color: #FF6157;
+    border-color: rgba(255,97,87,0.50);
+    background-color: rgba(255,97,87,0.09);
+}
+.btn.auto-off:hover { background-color: rgba(255,97,87,0.16); color: #FF958E; }
+
+.auto-clock {
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 24px;
+    letter-spacing: 2px;
+    color: #7BE0A8;
+}
+.auto-clock.running { color: #7BE0A8; }
+.auto-clock.stopped { color: #454D59; }
+
+/* ==========================================================================
+   7. CONSOLE / TERMINAL / OSCILLOSCOPE
+   ========================================================================== */
+
+.console,
+.terminal {
+    background-color: #040509;
+    color: #B9C4CF;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 12px;
+    border: 1px solid rgba(0,0,0,0.65);
+    border-top-color: rgba(0,0,0,0.85);
+    border-bottom-color: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    box-shadow: inset 0 2px 10px 0 rgba(0,0,0,0.60);
+    padding: 10px 12px;
+}
+
+.console > .label,
+.terminal > .label {
+    color: #6B7483;
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.console-prompt,
+.terminal-prompt {
+    color: #7BE0A8;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+    letter-spacing: 1px;
+}
+
+.console-error {
+    color: #FF6157;
+}
+
+.console-warn {
+    color: #E8B863;
+}
+
+/* Oscilloscope well: no grid, no rain — a clean instrument face with a
+   phosphor trace drawn by the application (Cairo / GtkDrawingArea). */
+.oscilloscope {
+    background-color: #040509;
+    border: 1px solid rgba(0,0,0,0.65);
+    border-top-color: rgba(0,0,0,0.85);
+    border-bottom-color: rgba(255,255,255,0.06);
+    border-radius: 2px;
+    box-shadow: inset 0 2px 10px 0 rgba(0,0,0,0.60);
+    padding: 8px;
+    min-height: 72px;
+}
+
+.oscilloscope > .label {
+    color: #6B7483;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+}
+
+.scope-trace {
+    color: #7BE0A8;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 11px;
+}
+
+.scope-peak {
+    color: #E8B863;
+}
+
+/* ==========================================================================
+   8. TACTICAL DOCK / PANES / TABS
+   ========================================================================== */
+
+.tactical-dock {
+    background-color: #07080B;
+    border-top: 1px solid rgba(255,255,255,0.07);
+    padding: 8px 12px;
+    min-height: 40px;
+}
+
+.tactical-dock > * {
+    margin: 0 4px;
+}
+
+/* A subdivided instrument bay. */
+.pane {
+    background-color: #0A0C10;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-top-color: rgba(255,255,255,0.12);
+    border-radius: 2px;
+    padding: 12px;
+}
+
+.pane + .pane {
+    border-left: 1px solid rgba(255,255,255,0.07);
+}
+
+GtkNotebook,
+.notebook {
+    background-color: #07080B;
+    border: none;
+}
+
+.tab {
+    background-color: #07080B;
+    color: #6B7483;
+    border: none;
+    border-bottom: 2px solid rgba(255,255,255,0.04);
+    border-radius: 0;
+    padding: 8px 14px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 1px;
+}
+
+.tab:hover {
+    color: #C8D0DB;
+    background-color: #0A0C10;
+}
+
+.tab.active,
+GtkNotebook > .header > .tab:checked {
+    background-color: #0D0F14;
+    color: #E9EDF2;
+    border-bottom-color: #A2ABB9;
+}
+
+/* ==========================================================================
+   9. READOUTS + MICRO TYPOGRAPHY HELPERS
+   ========================================================================== */
+
+.label.micro,
+.micro {
+    color: #6B7483;
+    font-size: 9px;
+    font-weight: 600;
+    letter-spacing: 1.5px;
+}
+
+.label.value,
+.readout {
+    color: #E9EDF2;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 17px;
+    font-feature-settings: "tnum";
+}
+
+.readout.small {
+    font-size: 12px;
+    color: #A2ABB9;
+}
+
+.readout.good { color: #7BE0A8; }
+.readout.warn { color: #E8B863; }
+.readout.bad  { color: #FF6157; }
+
+.divider {
+    background-color: rgba(255,255,255,0.07);
+    min-height: 1px;
+    min-width: 1px;
+}
+
+.divider.vertical {
+    min-width: 1px;
+    min-height: 16px;
+}
+
+.status-strip {
+    background-color: #07080B;
+    border-top: 1px solid rgba(255,255,255,0.07);
+    border-bottom: 1px solid rgba(255,255,255,0.07);
+    padding: 6px 10px;
+}
+
+.badge {
+    background-color: #0A0C10;
+    color: #A2ABB9;
+    border: 1px solid rgba(255,255,255,0.07);
+    border-radius: 2px;
+    font-family: "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace;
+    font-size: 9px;
+    letter-spacing: 1px;
+    padding: 2px 6px;
+}
+
+/* End of theme.css */

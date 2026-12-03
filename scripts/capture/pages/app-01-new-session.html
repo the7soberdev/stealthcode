@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>app-01-new-session.png — new-session</title>
+<style>
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.viewport { position:relative; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.caption { position:absolute; top:0; left:0; width:1920px; height:56px; display:flex; align-items:center; gap:18px; padding:0 28px; background:#141414; border-bottom:1px solid #2e2e2e; color:#ffffff; font:600 20px/1 'OpenMono', ui-monospace, monospace; z-index:30; }
+.caption__file { color:#ffffff; white-space:nowrap; }
+.caption__tag { color:#808080; font-size:13px; font-weight:400; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+.caption__meta { margin-left:auto; color:#808080; font-size:13px; font-weight:400; white-space:nowrap; }
+.stage { position:absolute; top:56px; left:0; width:1920px; height:1024px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.stage .sc-shell { min-height:0; height:100%; width:100%; }
+.stage > .sc-shell { width:1920px; }
+.demo-note { position:absolute; left:48px; bottom:36px; padding:8px 14px; border:1px solid #484848; border-radius:6px; background:#242424; color:#aeaeae; font:400 14px/1.4 'OpenMono', ui-monospace, monospace; z-index:25; }
+.demo-dropdown { position:absolute; right:64px; top:120px; width:360px; padding:6px; background:#242424; border:1px solid #484848; border-radius:10px; box-shadow:0 18px 50px rgba(0,0,0,.55); z-index:25; font:400 14px/1.5 'OpenMono', ui-monospace, monospace; color:#aeaeae; }
+.demo-dropdown__head { padding:6px 10px; color:#7698fd; text-transform:uppercase; font-size:12px; letter-spacing:.08em; border-bottom:1px solid #3a3a3a; }
+.demo-dropdown__row { padding:8px 10px; border-radius:6px; }
+.demo-dropdown__row.is-active { background:#23344b; color:#ffffff; }
+.mobile-pane { position:relative; width:390px; height:844px; overflow:hidden; border:1px solid #484848; border-radius:24px; background:#161616; box-shadow:0 24px 70px rgba(0,0,0,.7); }
+.mobile-pane .sc-shell { width:390px; min-height:0; height:844px; font-size:14px; }
+.mobile-pane .stage { position:static; width:390px; height:844px; }
+.mobile-pane .tab { min-width:44px; min-height:44px; }
+.mobile-pane .tab-new, .mobile-pane .composer-submit, .mobile-pane .composer-attach__trigger, .mobile-pane .segmented__button { min-width:44px; min-height:44px; }
+.mobile-pane .review-pane { display:none; }
+.mobile-pane .composer-attach__menu[data-empty='true'] { position:static; display:block; min-height:44px; }
+.mobile-pane .meta-row { flex-wrap:wrap; }
+
+</style>
+</head>
+<body>
+<div class="viewport">
+<div class="caption"><span class="caption__file">app-01-new-session.png</span><span class="caption__tag">desktop · opencode · new-session</span><span class="caption__meta">ADR-0007 §3 · 1920×1080 · app/src/desktop/render.js</span></div>
+<div class="stage"><div class="sc-shell" data-theme="stealthcode" data-view="desktop"><style>
+:root {
+  color-scheme: dark;
+  /* StealthCode grey-scale, ADR §2.B dark */
+  --sc-page: #0C0C0C;
+  --sc-panels: #161616;
+  --sc-subtle: #1A1A1A;
+  --sc-chips: #242424;
+  --sc-borders: #2E2E2E;
+  --sc-strong: #4B4B4B;
+  --sc-muted: #8F8F8F;
+  --sc-body: #AEAEAE;
+  --sc-headings: #FAFAFA;
+  --sc-link: #6B8FFF;
+  /* StealthCode grey-scale, ADR §2.B light */
+  --sc-light-page: #FBFBFB;
+  --sc-light-panels: #FFFFFF;
+  --sc-light-subtle: #F5F5F5;
+  --sc-light-chips: #EEEEEE;
+  --sc-light-borders: #E0E0E0;
+  --sc-light-strong: #D2D2D2;
+  --sc-light-muted: #6B6B6B;
+  --sc-light-body: #5C5C5C;
+  --sc-light-headings: #161616;
+  --sc-light-link: #3B5CF6;
+  /* Web tokens, ADR §1 */
+  --web-bg: #161616;
+  --web-layer-1: #242424;
+  --web-layer-2: #2e2e2e;
+  --web-layer-3: #3a3a3a;
+  --web-layer-4: #5c5c5c;
+  --web-text: #fafafa;
+  --web-text-secondary: #aeaeae;
+  --web-text-muted: #808080;
+  --web-accent: #7698fd;
+  --web-focus: #a2bcff;
+  --web-border: rgba(255, 255, 255, 0.10);
+  --composer-radius: 12px;
+  --send-radius: 6px;
+  --font-body: Inter, system-ui, sans-serif;
+  --font-mono: OpenMono, ui-monospace, monospace;
+}
+* { box-sizing: border-box; }
+.sc-shell {
+  display: flex; flex-direction: column; min-height: 100vh;
+  background: var(--web-bg); color: var(--web-text);
+  font-family: var(--font-body); font-size: 15px; line-height: 1.5;
+}
+.titlebar {
+  background: var(--web-layer-2); border-bottom: 1px solid var(--web-border);
+  padding: 4px 8px;
+}
+.tab-strip { display: flex; align-items: center; gap: 4px; height: 36px; }
+.tab {
+  display: inline-flex; align-items: center; gap: 6px; height: 28px;
+  padding: 0 8px; border: 0; border-radius: 6px; cursor: pointer;
+  background: transparent; color: var(--web-text-secondary); font: inherit;
+}
+.tab--active { background: var(--web-layer-3); color: var(--web-text); font-weight: 530; }
+.tab__avatar {
+  display: inline-grid; place-items: center; width: 18px; height: 18px;
+  border-radius: 999px; color: var(--web-text); font-size: 10px;
+}
+.tab__project { font-family: var(--font-mono); font-size: 11px; text-transform: uppercase; letter-spacing: .06em; }
+.tab__title { max-width: 180px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tab__marker, .tab__spinner { color: var(--web-accent); }
+.tab-new {
+  width: 28px; height: 28px; border: 0; border-radius: 6px; cursor: pointer;
+  background: var(--web-layer-1); color: var(--web-text-secondary); font-size: 18px;
+}
+.session-header {
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 16px; border-bottom: 1px solid var(--web-border);
+  background: var(--web-layer-1);
+}
+.session-header__title { font-size: 17px; font-weight: 530; color: var(--sc-headings); }
+.session-header__status {
+  font-family: var(--font-mono); font-size: 12px; text-transform: uppercase;
+  letter-spacing: .06em; color: var(--web-accent);
+}
+.workspace { display: flex; flex: 1; min-height: 240px; }
+.chat-column {
+  flex: 1; min-width: 0; overflow-y: auto; padding: 16px;
+  display: flex; flex-direction: column; gap: 12px;
+  background: var(--web-bg);
+}
+.message { max-width: 760px; }
+.message--user { align-self: flex-end; }
+.message__bubble {
+  background: var(--web-layer-3); border-left: 3px solid var(--web-accent);
+  border-radius: 10px; padding: 8px 12px; color: var(--web-text);
+}
+.message__prose { margin: 0; color: var(--web-text-secondary); white-space: pre-wrap; }
+.message--tool, .message--status {
+  border: 1px solid var(--web-border); border-left: 2px solid var(--web-layer-4);
+  border-radius: 6px; padding: 6px 10px; background: var(--web-layer-1);
+  font-size: 13px; color: var(--web-text-muted);
+}
+.message__tool-name { font-family: var(--font-mono); color: var(--web-accent); margin-right: 8px; }
+.message__tool-target { font-family: var(--font-mono); color: var(--web-text-secondary); }
+.diff-card { border: 1px solid var(--web-border); border-radius: 8px; background: var(--web-layer-2); }
+.diff-card__header { display: flex; justify-content: space-between; padding: 8px 10px; }
+.diff-card__path { font-family: var(--font-mono); font-size: 13px; }
+.diff-add { color: var(--sc-link); }
+.diff-remove { color: var(--web-text-muted); }
+.diff-card__counts, .review-file__counts { display: inline-flex; gap: 8px; font-family: var(--font-mono); font-size: 12px; }
+.review-pane {
+  width: 340px; flex: 0 0 340px; border-left: 1px solid var(--web-border);
+  background: var(--web-layer-1); padding: 12px;
+}
+.review-pane__header { display: flex; flex-direction: column; gap: 8px; }
+.review-pane__title { font-weight: 530; color: var(--sc-headings); }
+.review-pane__actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.segmented { display: inline-flex; border: 1px solid var(--web-border); border-radius: 6px; overflow: hidden; }
+.segmented__button {
+  border: 0; background: transparent; color: var(--web-text-muted);
+  padding: 4px 10px; font: inherit; font-size: 12px; cursor: pointer;
+}
+.segmented__button.is-active { background: var(--web-layer-3); color: var(--web-text); }
+.review-pane__collapse { border: 0; background: transparent; color: var(--web-accent); cursor: pointer; font: inherit; font-size: 12px; }
+.review-pane__files { margin-top: 10px; display: flex; flex-direction: column; }
+.review-file { display: flex; align-items: center; gap: 6px; padding: 6px 2px; border-bottom: 1px solid var(--web-border); }
+.review-file__toggle { border: 0; background: transparent; color: var(--web-text-muted); cursor: pointer; }
+.review-file__path { flex: 1; font-family: var(--font-mono); font-size: 12px; color: var(--web-text-secondary); overflow: hidden; text-overflow: ellipsis; }
+.browser-pane {
+  margin: 0 16px 12px; border: 1px dashed var(--web-border); border-radius: 8px;
+  background: var(--web-layer-1); padding: 10px 12px;
+}
+.browser-pane__heading { display: flex; align-items: center; gap: 8px; }
+.browser-pane__title { font-weight: 530; }
+.stub-badge { font-family: var(--font-mono); font-size: 11px; color: var(--web-text-muted); }
+.browser-pane__reason { margin: 6px 0; font-size: 13px; color: var(--web-text-secondary); }
+.browser-pane__open { border: 0; border-radius: 6px; padding: 4px 10px; background: var(--web-layer-2); color: var(--web-text-muted); cursor: not-allowed; }
+.composer-card {
+  margin: 0 16px; border: 1px solid var(--web-border);
+  border-radius: var(--composer-radius); background: var(--web-layer-1);
+  padding: 10px; display: flex; flex-direction: column; gap: 8px;
+}
+.composer-editor__input {
+  width: 100%; resize: vertical; min-height: 60px; border: 0; outline: 0;
+  background: transparent; color: var(--web-text); font: inherit;
+}
+.composer-editor__input:focus-visible { outline: 2px solid var(--web-focus); outline-offset: 2px; }
+.composer-toolbar { display: flex; align-items: center; gap: 8px; min-height: 44px; }
+.composer-chips { display: flex; flex-wrap: wrap; gap: 6px; flex: 1; }
+.chip {
+  display: inline-flex; align-items: center; height: 24px; padding: 0 8px;
+  border-radius: 999px; background: var(--web-layer-3); color: var(--web-text-secondary);
+  font-family: var(--font-mono); font-size: 11px;
+}
+.chip--agent { color: var(--web-accent); }
+.chip--variant { color: var(--web-text-secondary); }
+.chip--disabled { cursor: not-allowed; opacity: .6; }
+.icon-button--ghost-muted {
+  border: 0; background: transparent; color: var(--web-text-muted);
+  width: 28px; height: 28px; border-radius: 6px; cursor: pointer; font-size: 18px;
+}
+.icon-button--ghost-muted:hover { background: var(--web-layer-2); color: var(--web-text); }
+.composer-attach { position: relative; }
+.composer-attach__menu {
+  position: absolute; top: 100%; left: 0; z-index: 20;
+  background: var(--web-layer-2); border: 1px solid var(--web-border);
+  border-radius: 8px; padding: 4px;
+}
+.composer-attach__slot { display: flex; justify-content: space-between; padding: 6px 8px; font-size: 13px; }
+.composer-attach__shortcut { font-family: var(--font-mono); color: var(--web-text-muted); }
+.composer-submit {
+  width: 28px; height: 28px; border: 0; border-radius: var(--send-radius);
+  background: var(--web-accent); color: var(--web-bg); cursor: pointer;
+}
+.composer-submit--stop { border-radius: 2px; background: var(--web-text-secondary); }
+.meta-row {
+  display: flex; align-items: center; gap: 8px; padding: 8px 16px;
+  font-family: var(--font-mono); font-size: 12px; color: var(--web-text-muted);
+}
+.meta-row__badge { color: var(--web-accent); }
+.meta-row__dot { color: var(--sc-link); }
+.meta-row__path { color: var(--web-text-secondary); }
+.meta-row__context, .meta-row__cost { margin-left: auto; }
+:focus-visible { outline: 2px solid var(--web-focus); outline-offset: 2px; }
+</style><header class="titlebar" role="banner"><div class="tab-strip" role="tablist"><button type="button" role="tab" class="tab tab--active" data-session-id="s-1" aria-selected="true"><span class="tab__avatar" style="background:#7698fd" aria-hidden="true">SC</span><span class="tab__project">stealthcode</span><span class="tab__title">Fix a TODO in the codebase</span></button><button type="button" role="tab" class="tab" data-session-id="s-2" aria-selected="false"><span class="tab__avatar" style="background:#a2bcff" aria-hidden="true">AP</span><span class="tab__project">app</span><span class="tab__title">Review the compat shim</span><span class="tab__marker" aria-label="unread">•</span></button><button type="button" class="tab-new" data-action="session-new" aria-label="New session">+</button></div></header><section class="session-header"><h1 class="session-header__title">New session</h1><span class="session-header__status" data-status="idle">Idle</span></section><div class="workspace"><main class="chat-column" aria-label="Chat"></main><aside class="review-pane" aria-label="Review"><div class="review-pane__header"><span class="review-pane__title">Session changes</span><div class="review-pane__actions"><div class="segmented segmented--view" role="group" aria-label="Diff view mode"><button type="button" class="segmented__button is-active" data-action="review-unified" aria-pressed="true">Unified</button><button type="button" class="segmented__button" data-action="review-split" aria-pressed="false">Split</button></div><button type="button" class="review-pane__collapse" data-action="review-collapse-all">Collapse all</button></div></div><div class="review-pane__files" data-view="unified"></div></aside></div><section class="browser-pane" data-feature-flag="browserV2" data-stub="true" aria-label="Browser"><div class="browser-pane__heading"><span class="browser-pane__title">Browser</span><span class="stub-badge">requires newer base</span></div><p class="browser-pane__reason">browserV2 is a disabled stub — requires newer base (OpenCode 2.4.x); pinned base is 2.1.2.</p><button type="button" class="browser-pane__open" disabled aria-disabled="true" data-feature-flag="browserV2" title="browserV2 is a disabled stub — requires newer base (OpenCode 2.4.x); pinned base is 2.1.2.">Open browser</button></section><section class="composer-card" aria-label="Composer"><div class="composer-editor"><textarea class="composer-editor__input" rows="3" placeholder="Ask anything, / for commands, @ for context…" aria-label="Message"></textarea></div><div class="composer-toolbar" role="toolbar" aria-label="Composer toolbar"><button type="button" class="composer-attach__trigger icon-button icon-button--ghost-muted" data-action="composer-attach" aria-label="Add images and files" title="Add images and files" aria-haspopup="menu" aria-expanded="false"><span aria-hidden="true">+</span></button><div class="composer-attach__menu" id="composer-attach-menu" role="menu" data-action="composer-attach-menu" data-anchor="top-start" data-empty="true" style="min-width:180px"></div><div class="composer-chips"><span class="chip chip--agent" data-chip="agent">build</span><span class="chip chip--model" data-chip="model">Claude Opus 5.5 · OpenCode</span><span class="chip chip--variant" data-chip="variant">default</span><span class="chip chip--speed chip--disabled" data-chip="speed" data-feature-flag="speedChip" disabled aria-disabled="true" title="speedChip is a disabled stub — requires newer base (OpenCode 2.4.x); pinned base is 2.1.2.">Speed — Speed</span></div><div class="segmented segmented--mode" role="group" aria-label="Submit mode"><button type="button" class="segmented__button is-active" data-action="steer" aria-pressed="true">Steer</button><button type="button" class="segmented__button" data-action="queue" aria-pressed="false">Queue</button></div><button type="button" class="composer-submit" data-action="submit" aria-label="send" title="send"><span aria-hidden="true">➤</span></button></div></section><footer class="meta-row"><span class="meta-row__project"><span class="meta-row__badge">[A]</span> stealthcode</span><span class="meta-row__sep">/</span><span class="meta-row__local">◺ Local <span class="meta-row__dot">●</span></span><span class="meta-row__sep">/</span><span class="meta-row__branch">⑂ main</span><span class="meta-row__sep">/</span><code class="meta-row__path">~/Projects/stealthcode</code><span class="meta-row__context" data-estimate="true">6.5K (3%)</span><span class="meta-row__cost">$0.42</span></footer></div></div>
+</div>
+</body>
+</html>

@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+# Install the keepalive as a systemd user service. Re-running is safe.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+UNIT="$HOME/.config/systemd/user/stealthcode-engine.service"
+
+mkdir -p "$HOME/.config/systemd/user" "$ROOT/var/engine" "$ROOT/var/egress" "$ROOT/var/tor"
+sed -e "s|@ROOT@|$ROOT|g" -e "s|@STATE@|${STEALTHCODE_ROOT:-$HOME/.stealthcode}|g" \
+  "$ROOT/systemd/stealthcode-engine.service" > "$UNIT"
+if [[ -f "$ROOT/egress/torrc" ]]; then
+  sed -e "s|@ROOT@|$ROOT|g" -e "s|@STATE@|${STEALTHCODE_ROOT:-$HOME/.stealthcode}|g" \
+    "$ROOT/egress/torrc" > "$ROOT/var/tor/torrc"
+fi
+chmod +x "$ROOT/bin/egressctl" "$ROOT/bin/stealthcode-serve" "$ROOT/bin/engine-keepalive"
+systemctl --user daemon-reload
+systemctl --user enable --now stealthcode-engine.service
+systemctl --user is-active stealthcode-engine.service

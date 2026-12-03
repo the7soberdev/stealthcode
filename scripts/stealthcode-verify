@@ -1,0 +1,55 @@
+#!/usr/bin/env bash
+# Prove that StealthCode resolved to its own roots and inherited no plugins.
+set -uo pipefail
+ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+SC="$ROOT/bin/stealthcode"
+mkdir -p "$ROOT/log"
+REPORT="$ROOT/log/verify-$(date +%Y%m%d-%H%M%S).txt"
+{
+  echo "===== StealthCode isolation check ====="
+  date
+  echo
+  echo "--- MAIN OpenCode roots (comparison) ---"
+  "$HOME/.opencode/bin/opencode" debug paths 2>&1
+  echo
+  echo "--- StealthCode resolved roots (must be under ~/.stealthcode) ---"
+  "$SC" debug paths 2>&1
+  echo
+  echo "--- StealthCode database (must be stealthcode.db) ---"
+  "$SC" debug paths db 2>&1
+  echo
+  echo "--- config sources (should list ONLY the stealth config) ---"
+  "$SC" debug config 2>&1 | grep -E '"type"|"path"' | head -20
+  echo
+  echo "--- effective config summary ---"
+  python3 - "$ROOT/config/opencode/opencode.json" <<'PY'
+import json, sys
+cfg = json.load(open(sys.argv[1]))
+servers = cfg.get("mcp", {}).get("servers", {})
+print("MCP servers defined :", len(servers))
+for name, s in servers.items():
+    print(f"  {name:22s} {'disabled' if s.get('disabled') else 'enabled '} ({s.get('type')})")
+print("plugins             :", cfg.get("plugins"))
+for key in ("instructions", "skills", "commands", "agents", "references"):
+    print(f"{key:20s}: {cfg.get(key)}")
+PY
+  echo
+  echo "--- user plugins (must be empty) ---"
+  "$SC" plugin list 2>&1
+  echo
+  echo "--- required built-ins (MCP + provider must exist or MCPs/models vanish) ---"
+  "$SC" plugin list --builtin 2>&1 | grep -E 'opencode.config.mcp|opencode.config.provider|opencode.models.dev' \
+    || echo "MISSING BUILTINS - MCPs and models will not load"
+  echo
+  echo "--- service ports (main vs stealth) ---"
+  ss -ltnp 2>/dev/null | grep -E '49374|49375' || true
+  echo
+  echo "--- session DB files ---"
+  ls -lh "$HOME/.local/share/opencode/opencode.db" "$ROOT/data/opencode/stealthcode.db" 2>&1 || true
+} | tee "$REPORT"
+
+if command -v yad >/dev/null 2>&1; then
+  yad --text-info --title="StealthCode isolation check" \
+      --filename="$REPORT" --width=920 --height=640 --timeout=90 \
+      --button="Close:0" >/dev/null 2>&1 || true
+fi

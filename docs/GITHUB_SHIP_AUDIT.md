@@ -1,0 +1,42 @@
+# GitHub ship audit — StealthCode community edition
+
+Date: 2026-12-02
+
+## Scope
+
+Only the community checkout at `~/Projects/stealthcode-community` is published. The full-access tree at `~/Projects/stealthcode`, operator sessions, memories, credentials, vaults, and desktop launcher stay local.
+
+## Findings fixed before ship
+
+- Removed operator-local `PUSH_INSTRUCTIONS.md` from the published tree.
+- Replaced personal absolute paths with portable placeholders:
+  - `systemd/stealthcode-engine.service`: `@ROOT@`
+  - `bin/install-engine`: substitutes `@ROOT@` and `@STATE@`
+  - `egress/egress.json`, `egress/torrc`, `egress/egress.py`: `@ROOT@` / `@STATE@` expansion at runtime/install
+- Git-tracked tree contains no session IDs, personal email, personal home path, or token-like strings. Verified with `git grep` over the full staged tree; result count: 0.
+- Service config uses `REPLACE_WITH_LOCAL_SERVICE_PASSWORD`, not a real password.
+- Community live entrypoint is stubbed: no custom TUI source imported.
+
+## Config lock
+
+- `config/lock/MANIFEST.sha256` and `config/lock/LOCKED` are now tracked (previously ignored).
+- `scripts/apply-lock.sh` verifies the committed manifest before applying mode `0444`; it never regenerates the manifest from live files, so drift fails closed.
+- `scripts/install.sh` calls `scripts/apply-lock.sh` on fresh install.
+- `scripts/verify_lock.sh` checks every hashed file and mode. Latest result: 93 files checked / 0 FAIL, OVERALL PASS.
+- Fresh-tree simulation from the staged tree passed apply + verify with 0 personal-path matches.
+
+## Remaining limits
+
+- Lock prevents silent rewrite and detects drift; it is not DRM. A user with local shell ownership can chmod files, but the verify gate then fails.
+- Community edition cannot copy the full-access CLI source because that source is not in this repo.
+- Remote visibility stays PRIVATE. Do not flip to public without explicit operator instruction.
+
+## 2026-12-03 privacy correction
+
+A temporary public visibility change exposed the earlier release. It has been reverted to PRIVATE. All personal/public IP literals in the published tree were replaced with RFC 5737 documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) or loopback where functionally required. Version strings were left intact. The published history was rewritten to a single clean commit so the exposed literals are no longer reachable from `main`.
+
+Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 real private/public addresses, 0 session IDs, 0 personal emails, 0 token-like strings.
+
+## Verdict
+
+SHIP to `the7soberdev/stealthcode` `main` as a private, sealed, stubbed community release.

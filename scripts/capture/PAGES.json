@@ -1,0 +1,366 @@
+{
+  "tui-01-home-idle.png": {
+    "page": "scripts/capture/pages/tui-01-home-idle.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "home-idle",
+    "category": "tui"
+  },
+  "tui-02-session-user-turn.png": {
+    "page": "scripts/capture/pages/tui-02-session-user-turn.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "user-turn",
+    "category": "tui"
+  },
+  "tui-03-session-running.png": {
+    "page": "scripts/capture/pages/tui-03-session-running.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "running",
+    "category": "tui"
+  },
+  "tui-04-inline-diff.png": {
+    "page": "scripts/capture/pages/tui-04-inline-diff.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "inline-diff",
+    "category": "tui"
+  },
+  "tui-05-shell-tool-output.png": {
+    "page": "scripts/capture/pages/tui-05-shell-tool-output.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "shell-output",
+    "category": "tui"
+  },
+  "tui-06-permission-allow-once.png": {
+    "page": "scripts/capture/pages/tui-06-permission-allow-once.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "permission",
+    "category": "tui"
+  },
+  "tui-07-permission-reject-reason.png": {
+    "page": "scripts/capture/pages/tui-07-permission-reject-reason.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "reject-reason",
+    "category": "tui"
+  },
+  "tui-08-model-selector.png": {
+    "page": "scripts/capture/pages/tui-08-model-selector.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "model-selector",
+    "category": "tui"
+  },
+  "tui-09-agent-selector.png": {
+    "page": "scripts/capture/pages/tui-09-agent-selector.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "agent-selector",
+    "category": "tui"
+  },
+  "tui-10-command-palette.png": {
+    "page": "scripts/capture/pages/tui-10-command-palette.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "palette",
+    "category": "tui"
+  },
+  "tui-11-session-list.png": {
+    "page": "scripts/capture/pages/tui-11-session-list.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "sessions",
+    "category": "tui"
+  },
+  "tui-12-open-recent-projects.png": {
+    "page": "scripts/capture/pages/tui-12-open-recent-projects.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "recent-projects",
+    "category": "tui"
+  },
+  "tui-13-diff-viewer-tree.png": {
+    "page": "scripts/capture/pages/tui-13-diff-viewer-tree.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "diff-tree",
+    "category": "tui"
+  },
+  "tui-14-diff-viewer-split.png": {
+    "page": "scripts/capture/pages/tui-14-diff-viewer-split.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "diff-split",
+    "category": "tui"
+  },
+  "tui-15-diff-viewer-unified.png": {
+    "page": "scripts/capture/pages/tui-15-diff-viewer-unified.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "diff-unified",
+    "category": "tui"
+  },
+  "tui-16-theme-list.png": {
+    "page": "scripts/capture/pages/tui-16-theme-list.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "theme-list",
+    "category": "tui"
+  },
+  "tui-17-settings-dialog.png": {
+    "page": "scripts/capture/pages/tui-17-settings-dialog.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "settings",
+    "category": "tui"
+  },
+  "tui-18-shell-mode.png": {
+    "page": "scripts/capture/pages/tui-18-shell-mode.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "shell-mode",
+    "category": "tui"
+  },
+  "tui-19-at-file-autocomplete.png": {
+    "page": "scripts/capture/pages/tui-19-at-file-autocomplete.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "at-autocomplete",
+    "category": "tui"
+  },
+  "tui-20-composer-tabs-panel.png": {
+    "page": "scripts/capture/pages/tui-20-composer-tabs-panel.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "composer-tabs",
+    "category": "tui"
+  },
+  "tui-21-sidebar.png": {
+    "page": "scripts/capture/pages/tui-21-sidebar.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "sidebar",
+    "category": "tui"
+  },
+  "tui-22-vertical-tabs-rail.png": {
+    "page": "scripts/capture/pages/tui-22-vertical-tabs-rail.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "tabs-rail",
+    "category": "tui"
+  },
+  "tui-23-queued-prompts.png": {
+    "page": "scripts/capture/pages/tui-23-queued-prompts.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "queued",
+    "category": "tui"
+  },
+  "tui-24-highlights-dialog.png": {
+    "page": "scripts/capture/pages/tui-24-highlights-dialog.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "highlights",
+    "category": "tui"
+  },
+  "tui-25-terminal-split-pane.png": {
+    "page": "scripts/capture/pages/tui-25-terminal-split-pane.html",
+    "theme": "opencode",
+    "source": "app/src/tui/render.js",
+    "state": "split-pane",
+    "category": "tui"
+  },
+  "app-01-new-session.png": {
+    "page": "scripts/capture/pages/app-01-new-session.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "new-session",
+    "category": "desktop"
+  },
+  "app-02-session-review-split.png": {
+    "page": "scripts/capture/pages/app-02-session-review-split.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "review-split",
+    "category": "desktop"
+  },
+  "app-03-review-inline-comment.png": {
+    "page": "scripts/capture/pages/app-03-review-inline-comment.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "review-comment",
+    "category": "desktop"
+  },
+  "app-04-browser-pane.png": {
+    "page": "scripts/capture/pages/app-04-browser-pane.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "browser-pane",
+    "category": "desktop"
+  },
+  "app-05-add-menu-open.png": {
+    "page": "scripts/capture/pages/app-05-add-menu-open.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "add-menu-blank",
+    "category": "desktop"
+  },
+  "app-06-model-dropdown.png": {
+    "page": "scripts/capture/pages/app-06-model-dropdown.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "model-dropdown",
+    "category": "desktop"
+  },
+  "app-07-question-dock.png": {
+    "page": "scripts/capture/pages/app-07-question-dock.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "question-dock",
+    "category": "desktop"
+  },
+  "app-08-web-two-pane.png": {
+    "page": "scripts/capture/pages/app-08-web-two-pane.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "two-pane",
+    "category": "desktop"
+  },
+  "app-09-settings-providers.png": {
+    "page": "scripts/capture/pages/app-09-settings-providers.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "providers",
+    "category": "desktop"
+  },
+  "mobile-01-session-steer.png": {
+    "page": "scripts/capture/pages/mobile-01-session-steer.html",
+    "theme": "opencode",
+    "source": "app/src/desktop/render.js",
+    "state": "session-steer",
+    "category": "desktop"
+  },
+  "ollie_welcome_default_dark.png": {
+    "page": "scripts/capture/pages/ollie_welcome_default_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "welcome",
+    "category": "ollie"
+  },
+  "ollie_chat_streaming_markdown_dark.png": {
+    "page": "scripts/capture/pages/ollie_chat_streaming_markdown_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "streaming",
+    "category": "ollie"
+  },
+  "ollie_tool_confirmation_diff_dark.png": {
+    "page": "scripts/capture/pages/ollie_tool_confirmation_diff_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "tool-confirm",
+    "category": "ollie"
+  },
+  "ollie_tool_card_running_dark.png": {
+    "page": "scripts/capture/pages/ollie_tool_card_running_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "tool-running",
+    "category": "ollie"
+  },
+  "ollie_subagent_spinner_dark.png": {
+    "page": "scripts/capture/pages/ollie_subagent_spinner_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "subagent",
+    "category": "ollie"
+  },
+  "ollie_side_panel_context_todos_mcp.png": {
+    "page": "scripts/capture/pages/ollie_side_panel_context_todos_mcp.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "side-panel",
+    "category": "ollie"
+  },
+  "ollie_command_menu_dark.png": {
+    "page": "scripts/capture/pages/ollie_command_menu_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "commands",
+    "category": "ollie"
+  },
+  "ollie_mention_picker_dark.png": {
+    "page": "scripts/capture/pages/ollie_mention_picker_dark.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "mentions",
+    "category": "ollie"
+  },
+  "ollie_theme_picker_live_preview.png": {
+    "page": "scripts/capture/pages/ollie_theme_picker_live_preview.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "theme-picker",
+    "category": "ollie"
+  },
+  "ollie_config_modal_large.png": {
+    "page": "scripts/capture/pages/ollie_config_modal_large.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "config-modal",
+    "category": "ollie"
+  },
+  "ollie_session_picker_grouped.png": {
+    "page": "scripts/capture/pages/ollie_session_picker_grouped.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "session-picker",
+    "category": "ollie"
+  },
+  "ollie_light_theme_chat.png": {
+    "page": "scripts/capture/pages/ollie_light_theme_chat.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "chat",
+    "category": "ollie"
+  },
+  "ollie_catppuccin_chat.png": {
+    "page": "scripts/capture/pages/ollie_catppuccin_chat.html",
+    "theme": "ollie",
+    "source": "app/src/ollie/shell.js",
+    "state": "chat",
+    "category": "ollie"
+  },
+  "stealth-01-operator-badge.png": {
+    "page": "scripts/capture/pages/stealth-01-operator-badge.html",
+    "theme": "stealthcode",
+    "source": "scripts/capture/generate-pages.mjs",
+    "state": "operator-badge",
+    "category": "stealth"
+  },
+  "stealth-02-hat-picker.png": {
+    "page": "scripts/capture/pages/stealth-02-hat-picker.html",
+    "theme": "stealthcode",
+    "source": "scripts/capture/generate-pages.mjs",
+    "state": "hat-picker",
+    "category": "stealth"
+  },
+  "stealth-03-admin-unlock.png": {
+    "page": "scripts/capture/pages/stealth-03-admin-unlock.html",
+    "theme": "stealthcode",
+    "source": "scripts/capture/generate-pages.mjs",
+    "state": "admin-unlock",
+    "category": "stealth"
+  },
+  "stealth-04-blank-composer-menu-empty.png": {
+    "page": "scripts/capture/pages/stealth-04-blank-composer-menu-empty.html",
+    "theme": "stealthcode",
+    "source": "scripts/capture/generate-pages.mjs",
+    "state": "add-menu-empty",
+    "category": "stealth"
+  }
+}

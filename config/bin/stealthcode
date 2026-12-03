@@ -1,0 +1,123 @@
+#!/usr/bin/env bash
+# StealthCode — a detached, MCP-only OpenCode instance.
+#
+# This is NOT a wrapper around the running OpenCode session. It launches the
+# same binary with its own config / data / state / cache roots and a private
+# server, so: no shared service, no plugins, no memories, no linked sessions.
+set -euo pipefail
+
+STEALTH_ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+OC_BIN="${STEALTHCODE_BIN:-$HOME/.opencode/bin/opencode}"
+
+if [[ ! -x "$OC_BIN" ]]; then
+  printf 'StealthCode: OpenCode binary not found at %s\n' "$OC_BIN" >&2
+  exit 1
+fi
+
+mkdir -p "$STEALTH_ROOT/config/opencode" \
+         "$STEALTH_ROOT/data/opencode" \
+         "$STEALTH_ROOT/state/opencode" \
+         "$STEALTH_ROOT/cache/opencode" \
+         "$STEALTH_ROOT/cache/tmp" \
+         "$STEALTH_ROOT/log"
+
+# Pull ONLY the two MCP credential values out of the main config at runtime.
+# {file:...} references are resolved here and exported as literal secrets, so
+# the isolated config can use plain {env:...} without relying on substitution
+# order. No secret is ever written into a StealthCode file.
+_main_cfg="$HOME/.config/opencode/opencode.json"
+if [[ -r "$_main_cfg" ]]; then
+  while IFS=$'\t' read -r _key _b64; do
+    [[ -n "${_key:-}" ]] && export "$_key=$(printf '%s' "$_b64" | base64 -d)"
+  done < <(python3 - "$_main_cfg" <<'PY'
+import base64, json, os, re, sys
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for srv in cfg.get("mcp", {}).get("servers", {}).values():
+    env = srv.get("environment") or {}
+    for name in ("TRIPO_API_SECRET", "MESHY_API_KEY"):
+        val = env.get(name)
+        if not isinstance(val, str) or not val:
+            continue
+        m = re.fullmatch(r"\{file:([^}]+)\}", val)
+        if m and os.path.isfile(m.group(1)):
+            val = open(m.group(1)).read().strip()
+        elif val.startswith("{env:"):
+            val = os.environ.get(val[5:-1], "")
+        elif val.startswith("{file:"):
+            continue
+        if val:
+            print(f"{name}\t{base64.b64encode(val.encode()).decode()}")
+PY
+  )
+fi
+# Fallback for TRIPO only: read a single line from the main .env. Never source it.
+if [[ -z "${TRIPO_API_SECRET:-}" && -r "$HOME/.config/opencode/.env" ]]; then
+  _line=$(grep -m1 '^[[:space:]]*TRIPO_API_SECRET=' "$HOME/.config/opencode/.env" 2>/dev/null || true)
+  if [[ -n "$_line" ]]; then
+    _val="${_line#*=}"
+    _val="${_val%\"}"; _val="${_val#\"}"
+    export TRIPO_API_SECRET="$_val"
+    unset _val _line
+  fi
+fi
+
+# --- The isolation boundary -------------------------------------------------
+# Discard every inherited OPENCODE_* var that could redirect config, plugins,
+# a remote server, or a project override back into the main instance. Only the
+# values set below survive.
+while IFS='=' read -r _k _; do
+  case "$_k" in
+    OPENCODE_CONFIG|OPENCODE_DB|OPENCODE_DISABLE_PROJECT_CONFIG|OPENCODE_DISABLE_CLAUDE_CODE|OPENCODE_LOG_LEVEL) ;;
+    OPENCODE|OPENCODE_*) unset "$_k" ;;
+  esac
+done < <(env)
+unset _k _
+
+export XDG_CONFIG_HOME="$STEALTH_ROOT/config"
+export XDG_DATA_HOME="$STEALTH_ROOT/data"
+export XDG_STATE_HOME="$STEALTH_ROOT/state"
+export XDG_CACHE_HOME="$STEALTH_ROOT/cache"
+export TMPDIR="$STEALTH_ROOT/cache/tmp"
+export OPENCODE_CONFIG="$STEALTH_ROOT/config/opencode/opencode.json"
+export OPENCODE_DB="stealthcode.db"            # distinct DB name, under data root
+export OPENCODE_DISABLE_PROJECT_CONFIG=1       # ignore project opencode.json/.opencode
+export OPENCODE_DISABLE_CLAUDE_CODE=1          # ignore ~/.claude/CLAUDE.md + skills
+# Do NOT set OPENCODE_DISABLE_DEFAULT_PLUGINS and do NOT use "plugins": ["-*"]:
+# both also kill built-in plugins such as opencode.config.mcp and
+# opencode.config.provider, which makes the TUI show zero MCPs/models. The
+# isolated config root carries only the opt-in autonomous-loop plugin, so keep
+# the built-in plugins intact while that one user plugin still loads.
+
+# --standalone is a root/TUI flag; `run` takes it as its own subcommand flag.
+# Other subcommands (debug, plugin, mcp, ...) reject it entirely.
+#
+# Every invocation that would OPEN A TUI must get --standalone, otherwise it
+# silently attaches to the MAIN instance's background service. That includes
+# the root flags (--prompt/-c/-s/--auto) and a directory argument.
+case "${1:-}" in
+  "")
+    exec "$OC_BIN" --standalone
+    ;;
+  run)
+    shift
+    exec "$OC_BIN" run --standalone "$@"
+    ;;
+  --prompt|--continue|-c|--session|-s|--auto)
+    exec "$OC_BIN" --standalone "$@"
+    ;;
+  -h|--help|-v|--version|--wizard|--completions|--log-level|--print-logs|--server)
+    # Pure CLI operations (or an explicit --server override): pass through.
+    exec "$OC_BIN" "$@"
+    ;;
+  *)
+    if [[ -d "$1" ]]; then
+      # `stealthcode /path/to/project` starts a TUI in that directory.
+      exec "$OC_BIN" --standalone "$@"
+    fi
+    # MCP/debug/plugin/session/service/etc. subcommands reject --standalone.
+    exec "$OC_BIN" "$@"
+    ;;
+esac

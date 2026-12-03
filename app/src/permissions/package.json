@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "ADR-0007 §6 permission model: operator universal, cosmetic hats, admin visibility, structural boundary — plain JS ES modules, zero dependencies"
+}

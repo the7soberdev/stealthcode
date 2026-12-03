@@ -1,0 +1,88 @@
+#!/usr/bin/env bash
+# Launch the detached OpenCode v2.1.2 engine with the same isolation boundary
+# as ~/.stealthcode/bin/stealthcode, plus the rotating egress proxy.
+#
+# Working directory is the repo, so the engine is "loaded inside the repo".
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STEALTH_ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+OC_BIN="${STEALTHCODE_BIN:-$HOME/.opencode/bin/opencode}"
+PROXY="${EGRESS_PROXY:-http://127.0.0.1:8899}"
+
+if [[ ! -x "$OC_BIN" ]]; then
+  printf 'engine: OpenCode binary not found at %s\n' "$OC_BIN" >&2
+  exit 1
+fi
+
+mkdir -p "$STEALTH_ROOT/config/opencode" "$STEALTH_ROOT/data/opencode" \
+         "$STEALTH_ROOT/state/opencode" "$STEALTH_ROOT/cache/opencode" \
+         "$STEALTH_ROOT/cache/tmp" "$STEALTH_ROOT/log" \
+         "$ROOT/var/engine" "$ROOT/var/egress"
+
+# Resolve the two MCP credentials from the main config at runtime. No secret
+# is ever written into a StealthCode file or this repo.
+_main_cfg="$HOME/.config/opencode/opencode.json"
+if [[ -r "$_main_cfg" ]]; then
+  while IFS=$'\t' read -r _key _b64; do
+    [[ -n "${_key:-}" ]] && export "$_key=$(printf '%s' "$_b64" | base64 -d)"
+  done < <(python3 - "$_main_cfg" <<'PY'
+import base64, json, os, re, sys
+try:
+    cfg = json.load(open(sys.argv[1]))
+except Exception:
+    sys.exit(0)
+for srv in cfg.get("mcp", {}).get("servers", {}).values():
+    env = srv.get("environment") or {}
+    for name in ("TRIPO_API_SECRET", "MESHY_API_KEY"):
+        val = env.get(name)
+        if not isinstance(val, str) or not val:
+            continue
+        m = re.fullmatch(r"\{file:([^}]+)\}", val)
+        if m and os.path.isfile(m.group(1)):
+            val = open(m.group(1)).read().strip()
+        elif val.startswith("{env:"):
+            val = os.environ.get(val[5:-1], "")
+        elif val.startswith("{file:"):
+            continue
+        if val:
+            print(f"{name}\t{base64.b64encode(val.encode()).decode()}")
+PY
+  )
+fi
+if [[ -z "${TRIPO_API_SECRET:-}" && -r "$HOME/.config/opencode/.env" ]]; then
+  _line=$(grep -m1 '^[[:space:]]*TRIPO_API_SECRET=' "$HOME/.config/opencode/.env" 2>/dev/null || true)
+  [[ -n "$_line" ]] && export TRIPO_API_SECRET="${_line#*=}"
+fi
+
+# Isolation boundary: discard anything that could point back at the main
+# instance. The egress variables are set after this loop.
+while IFS='=' read -r _k _; do
+  case "$_k" in
+    OPENCODE_CONFIG|OPENCODE_DB|OPENCODE_DISABLE_PROJECT_CONFIG|OPENCODE_DISABLE_CLAUDE_CODE|OPENCODE_LOG_LEVEL) ;;
+    OPENCODE|OPENCODE_*) unset "$_k" ;;
+  esac
+done < <(env)
+unset _k _
+
+export XDG_CONFIG_HOME="$STEALTH_ROOT/config"
+export XDG_DATA_HOME="$STEALTH_ROOT/data"
+export XDG_STATE_HOME="$STEALTH_ROOT/state"
+export XDG_CACHE_HOME="$STEALTH_ROOT/cache"
+export TMPDIR="$STEALTH_ROOT/cache/tmp"
+export OPENCODE_CONFIG="$STEALTH_ROOT/config/opencode/opencode.json"
+export OPENCODE_DB="stealthcode.db"
+export OPENCODE_DISABLE_PROJECT_CONFIG=1
+export OPENCODE_DISABLE_CLAUDE_CODE=1
+
+# Provider traffic goes through the rotator. Local MCP servers, the local
+# LLM on the LAN, and loopback stay direct so nothing internal breaks.
+export HTTP_PROXY="$PROXY"
+export HTTPS_PROXY="$PROXY"
+export http_proxy="$PROXY"
+export https_proxy="$PROXY"
+export NO_PROXY="localhost,127.0.0.1,::1,192.0.2.0/24,192.0.2.0/10"
+export no_proxy="$NO_PROXY"
+
+cd "$ROOT"
+exec "$OC_BIN" serve --service

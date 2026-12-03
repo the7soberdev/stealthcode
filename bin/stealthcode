@@ -1,0 +1,91 @@
+#!/usr/bin/env bash
+# StealthCode CLI — v1.0.0
+#
+# Front layer that stays identical whether installed from this repo or run
+# locally. Once arguments are parsed it hands off to the real launcher, which
+# isolates XDG roots and starts the OpenCode 2.1.2 core.
+set -euo pipefail
+
+VERSION="1.0.0"
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+LAUNCHER="$REPO/scripts/stealthcode-launch"
+
+help() {
+  cat <<EOF
+StealthCode $VERSION — OpenCode 2.1.2 core, 2.4.2-visual interface.
+One copy, one operator.
+
+USAGE
+  stealthcode [options] [directory]
+  stealthcode <command> [args]
+
+OPTIONS
+  (no args)          Start the isolated instance with the graphical interface.
+  -p, --prompt TEXT  Send a prompt and exit (no interface).
+  -c, --continue     Resume the last session in the isolated instance.
+  -s, --session ID   Resume a specific session.
+  --no-ui            Start headless: server + MCP + agents, no TUI or web UI.
+  --serve            Alias for --no-ui.
+  -v, --version      Print $VERSION and exit.
+  -h, --help         Show this help and exit.
+
+COMMANDS
+  run                Run a one-shot prompt in the isolated instance.
+  service            Manage the detached service (start|stop|status|restart).
+  plugin             List/manage plugins.
+  mcp                Manage MCP servers.
+  debug              Diagnostics.
+  verify             Run cyber + loop + lock gate suites.
+  upgrade            Show upgrade guidance (does not switch the pinned core).
+
+EXAMPLES
+  stealthcode                       # graphical interface
+  stealthcode --no-ui               # headless, no interface loaded
+  stealthcode -p "list open ports"  # one prompt, no interface
+  stealthcode /path/to/project      # interface in that directory
+  stealthcode --version             # $VERSION
+
+The base core is pinned to OpenCode 2.1.2. The interface is a visual copy of
+2.4.2 only — no newer core is installed. See docs/RELEASE.md.
+EOF
+}
+
+die() { printf 'stealthcode: %s\n' "$*" >&2; exit 1; }
+
+# Pure CLI flags handled here — never reach the OpenCode binary.
+case "${1:-}" in
+  -v|--version)
+    printf 'stealthcode %s\n' "$VERSION"; exit 0 ;;
+  -h|--help|help)
+    help; exit 0 ;;
+  verify)
+    shift
+    exec bash "$REPO/scripts/stealthcode-verify" "$@" ;;
+  --core-tui)
+    shift
+    # Escape hatch: the stock OpenCode 2.1.2 TUI instead of our interface.
+    exec "$LAUNCHER" --standalone "$@" ;;
+  --interface)
+    shift
+    exec "$REPO/scripts/stealthcode-interface" "$@" ;;
+  --no-ui|--serve)
+    shift
+    # Headless: the `serve` subcommand starts the v2 API + MCP + agents with
+    # no TUI or web UI. 2.1.2's `--server` flag requires a bind address and
+    # is not the right form here.
+    export STEALTHCODE_HEADLESS=1
+    exec "$LAUNCHER" serve "$@" ;;
+  -p|--prompt)
+    shift
+    exec "$LAUNCHER" --prompt "$@" ;;
+  -c|--continue|-s|--session|--auto)
+    exec "$LAUNCHER" "$@" ;;
+esac
+
+if [[ "${STEALTHCODE_INTERFACE:-1}" == "1" && -x "$REPO/scripts/stealthcode-interface" ]]; then
+  # Default: our graphical terminal interface from the repo's TUI modules.
+  exec "$REPO/scripts/stealthcode-interface" "$@"
+fi
+[[ -x "$LAUNCHER" ]] || die "isolated launcher missing at $LAUNCHER"
+exec "$LAUNCHER" "$@"

@@ -1,0 +1,44 @@
+/*
+ * SOBER Net — token manifest (reference / optional utility layer)
+ *
+ * GTK3's CSS engine does NOT support CSS custom properties (`:root` + `var()`)
+ * — verified: the parser rejects `:root`. Therefore this file is a readable
+ * token table plus a small set of real utility classes that apply raw token
+ * values. The canonical runtime sources are tokens.py (Python) and theme.css
+ * (component CSS), which are loaded by design.loader.load_theme().
+ *
+ * Do not put the spectral ramp on wide surfaces here. Prism values below are
+ * documented only; theme.css applies them exclusively as 2px edge-lights.
+ */
+
+/* --- surfaces ---------------------------------------------------------- */
+.tok-void    { background-color: #07080B; }
+.tok-rail    { background-color: #0A0C10; }
+.tok-panel   { background-color: #0D0F14; }
+.tok-raised  { background-color: #11151B; }
+.tok-well    { background-color: #040509; }
+
+/* --- hairlines --------------------------------------------------------- */
+.tok-hairline { border: 1px solid rgba(255,255,255,0.07); }
+.tok-specular { border-top: 1px solid rgba(255,255,255,0.12); }
+.tok-seam     { border: 1px solid rgba(0,0,0,0.65); }
+
+/* --- ink --------------------------------------------------------------- */
+.tok-ink        { color: #E9EDF2; }
+.tok-ink-2      { color: #A2ABB9; }
+.tok-ink-muted  { color: #6B7483; }
+
+/* --- semantic pips ----------------------------------------------------- */
+.tok-good { color: #7BE0A8; background-color: #7BE0A8; }
+.tok-warn { color: #E8B863; background-color: #E8B863; }
+.tok-bad  { color: #FF6157; background-color: #FF6157; }
+
+/*
+ * Prism ramp (documentation only — applied in theme.css):
+ *   pearl  #F4F6F8  0%
+ *   cyan   #63D6E6 18%
+ *   emerald #57D7A1 40%
+ *   gold   #E6C26A 62%
+ *   coral  #EE8B72 82%
+ *   violet #A98CE4 100%
+ */

@@ -1,0 +1,66 @@
+#!/usr/bin/env bash
+# Detached XFCE system-tray icon for StealthCode.
+# It has no knowledge of, and never connects to, the main OpenCode session.
+set -uo pipefail
+ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+LOCKDIR="$ROOT/.tray.lock"
+ICON="${STEALTHCODE_ICON:-$ROOT/stealthcode.png}"
+
+kill_orphan_icons() {
+  pkill -f "yad --notification.*$ROOT/stealthcode" 2>/dev/null || true
+}
+
+case "${1:-}" in
+  stop)
+    kill_orphan_icons
+    if [[ -r "$LOCKDIR/pid" ]]; then
+      pid=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+      if [[ "$pid" =~ ^[0-9]+$ ]]; then
+        pkill -P "$pid" 2>/dev/null || true
+        kill "$pid" 2>/dev/null || true
+      fi
+    fi
+    rm -rf "$LOCKDIR"
+    exit 0
+    ;;
+esac
+
+# Atomic single-instance guard (a PID file would have a TOCTOU race).
+if ! mkdir "$LOCKDIR" 2>/dev/null; then
+  if [[ -r "$LOCKDIR/pid" ]]; then
+    old=$(cat "$LOCKDIR/pid" 2>/dev/null || true)
+    if [[ "$old" =~ ^[0-9]+$ ]] && kill -0 "$old" 2>/dev/null; then
+      exit 0
+    fi
+  fi
+  rm -rf "$LOCKDIR"
+  mkdir "$LOCKDIR" 2>/dev/null || exit 1
+fi
+printf '%s\n' "$$" > "$LOCKDIR/pid"
+
+# A SIGKILLed daemon leaves an orphaned icon behind; clear it on startup.
+kill_orphan_icons
+
+yad_pid=""
+cleanup() {
+  [[ -n "$yad_pid" ]] && kill "$yad_pid" 2>/dev/null || true
+  rm -rf "$LOCKDIR"
+}
+trap cleanup EXIT
+# A trapped TERM/INT must actually terminate the loop, not resume waiting.
+trap 'cleanup; exit 0' TERM INT
+
+MENU="Open StealthCode TUI!$ROOT/bin/stealthcode-tui!utilities-terminal|One-shot prompt!$ROOT/bin/stealthcode-prompt!accessories-text-editor|Verify isolation!$ROOT/bin/stealthcode-verify!dialog-information|Open private session data!$ROOT/bin/stealthcode-reveal!folder|Stop tray icon!$ROOT/bin/stealthcode-tray stop!process-stop"
+
+while true; do
+  yad --notification \
+      --image="$ICON" \
+      --text="StealthCode — isolated OpenCode (MCP only)" \
+      --menu="$MENU" \
+      --command="$ROOT/bin/stealthcode-tui" \
+      --no-middle >/dev/null 2>&1 &
+  yad_pid=$!
+  wait "$yad_pid" 2>/dev/null || true
+  yad_pid=""
+  sleep 1
+done

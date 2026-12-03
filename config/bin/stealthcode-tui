@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+# Open the isolated StealthCode TUI in a dedicated terminal window.
+set -euo pipefail
+SC="$HOME/.stealthcode/bin/stealthcode"
+if command -v kitty >/dev/null 2>&1; then
+  exec kitty --title "StealthCode | isolated MCP-only" --instance-group stealthcode -e "$SC"
+elif command -v xfce4-terminal >/dev/null 2>&1; then
+  exec xfce4-terminal --title="StealthCode | isolated MCP-only" -e "$SC"
+else
+  exec "$SC"
+fi

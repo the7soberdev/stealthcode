@@ -1,0 +1,29 @@
+/*
+ * SOBER Net — local font reference (NO CDN, NO @import, NO @font-face)
+ *
+ * GTK3 does not support @font-face. Families below resolve through the
+ * bundled fontconfig.conf, which design/loader.py activates before Gtk is
+ * imported. This file is intentionally comment-only: it is a valid, inert
+ * stylesheet so loading it can never break a Gtk.CssProvider.
+ *
+ * UI stack:
+ *   "Inter", "Liberation Sans", sans-serif
+ *
+ * MONO stack:
+ *   "JetBrainsMono Nerd Font", "JetBrains Mono", "DejaVu Sans Mono", monospace
+ *
+ * Roles:
+ *   Inter Regular       -> body copy (13px)
+ *   Inter Medium        -> labels, chips (11px)
+ *   Inter SemiBold      -> card headers, buttons, micro-labels (9-11px)
+ *   JetBrains Mono      -> readouts, terminal, console, oscilloscope
+ *   DejaVu Sans Mono    -> last-resort offline fallback
+ *
+ * Bundled files (see fonts/ + FONT_LICENSES.md):
+ *   Inter-Regular.otf
+ *   Inter-Medium.otf
+ *   Inter-SemiBold.otf
+ *   JetBrainsMono-Regular.ttf
+ *   JetBrainsMono-Bold.ttf
+ *   DejaVuSansMono.ttf
+ */

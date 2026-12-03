@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "ADR-0007 §2.A Ollie Code — 6 theme scales and pure shell frame data, plain JS ES modules, zero dependencies"
+}

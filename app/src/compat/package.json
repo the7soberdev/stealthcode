@@ -1,0 +1,5 @@
+{
+  "type": "module",
+  "private": true,
+  "description": "ADR-0007 §12.4 compat shim: ES modules, zero dependencies, browser/node agnostic"
+}

@@ -1,0 +1,7 @@
+{
+  "name": "stealthcode-cyber-utils",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Read-only triage tools for the stealthcode cyber master layer"
+}

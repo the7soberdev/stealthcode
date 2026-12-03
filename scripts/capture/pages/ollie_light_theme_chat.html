@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>ollie_light_theme_chat.png — chat</title>
+<style>
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.viewport { position:relative; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.caption { position:absolute; top:0; left:0; width:1920px; height:56px; display:flex; align-items:center; gap:18px; padding:0 28px; background:#141414; border-bottom:1px solid #2e2e2e; color:#ffffff; font:600 20px/1 'OpenMono', ui-monospace, monospace; z-index:30; }
+.caption__file { color:#ffffff; white-space:nowrap; }
+.caption__tag { color:#808080; font-size:13px; font-weight:400; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+.caption__meta { margin-left:auto; color:#808080; font-size:13px; font-weight:400; white-space:nowrap; }
+.stage { position:absolute; top:56px; left:0; width:1920px; height:1024px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.o-card { width:1180px; max-height:960px; overflow:auto; background:var(--o-bg); color:var(--o-fg); border:1px solid #2a2a2a; border-left:6px solid var(--o-accent); border-radius:10px; box-shadow:0 24px 70px rgba(0,0,0,.6); font:440 15px/1.55 'OpenMono', ui-monospace, monospace; }
+.o-card__head { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--o-surface); border-bottom:1px solid #2a2a2a; }
+.o-surface { color:var(--o-accent); font-weight:600; text-transform:uppercase; letter-spacing:.08em; font-size:13px; }
+.o-state { color:var(--o-muted); font-size:12px; }
+.o-lines { padding:16px 20px; white-space:pre; background:var(--o-surface); border-bottom:1px solid #2a2a2a; font-size:15px; line-height:1.5; }
+.o-line { min-height:22px; }
+.o-swatches { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; border-bottom:1px solid #2a2a2a; }
+.o-swatch { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; background:var(--o-surface); border-radius:999px; font-size:12px; color:var(--o-muted); }
+.o-swatch i { width:12px; height:12px; border-radius:3px; border:1px solid rgba(255,255,255,.15); }
+.o-swatch code { color:var(--o-fg); }
+.o-data { padding:14px 20px 22px; font-size:13px; }
+.o-map { display:grid; grid-template-columns:200px 1fr; gap:2px 14px; margin:0; }
+.o-map dt { color:var(--o-accent); }
+.o-map dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.o-list { margin:0; padding-left:18px; list-style:'· '; }
+.o-str { color:var(--o-fg); } .o-num { color:#d9a85c; } .o-bool { color:#6fbf73; } .o-null { color:var(--o-muted); }
+</style>
+</head>
+<body>
+<div class="viewport">
+<div class="caption"><span class="caption__file">ollie_light_theme_chat.png</span><span class="caption__tag">ollie · ollie · chat</span><span class="caption__meta">ADR-0007 §3 · 1920×1080 · app/src/ollie/shell.js</span></div>
+<div class="stage"><div class="o-card" style="--o-bg:#f5f5f5;--o-surface:#ffffff;--o-accent:#2563eb;--o-fg:#171717;--o-muted:#171717"><div class="o-card__head"><span class="o-surface">modal</span><span class="o-state">ollie_light_theme_chat.png</span></div><div class="o-lines"><div class="o-line">┌─ Chat — light seed ───────────────────────────────────────────────────────────┐</div>
+<div class="o-line">  You: Show the light palette in chat</div>
+<div class="o-line">  Ollie: here is the change, in small pieces.</div>
+<div class="o-line">&nbsp;</div>
+<div class="o-line">  - keep the renderer dependency-free</div>
+<div class="o-line">  - pin the palette to the ADR seeds</div>
+<div class="o-line">  - verify with a logged command and a number</div>
+<div class="o-line">&nbsp;</div>
+<div class="o-line">  Streaming ▌</div>
+<div class="o-line">light: #f5f5f5 / #ffffff / #171717 / #2563eb</div></div><div class="o-data"><dl class="o-map"><dt>surface</dt><dd><span class="o-str">modal</span></dd><dt>width</dt><dd><span class="o-num">80</span></dd><dt>backdrop</dt><dd><span class="o-str">rgba(0,0,0,.78)</span></dd><dt>title</dt><dd><span class="o-str">Chat — light seed</span></dd><dt>body</dt><dd><ul class="o-list"><li><span class="o-str">  You: Show the light palette in chat</span></li><li><span class="o-str">  Ollie: here is the change, in small pieces.</span></li><li><span class="o-str"></span></li><li><span class="o-str">  - keep the renderer dependency-free</span></li><li><span class="o-str">  - pin the palette to the ADR seeds</span></li><li><span class="o-str">  - verify with a logged command and a number</span></li><li><span class="o-str"></span></li><li><span class="o-str">  Streaming ▌</span></li></ul></dd><dt>footer</dt><dd><span class="o-str">light: #f5f5f5 / #ffffff / #171717 / #2563eb</span></dd></dl></div></div></div>
+</div>
+</body>
+</html>

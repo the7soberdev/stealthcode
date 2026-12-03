@@ -1,0 +1,30 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "keybinds": {
+    "messages.copy": "<leader>y,ctrl+y",
+    "session.copy": "ctrl+shift+y",
+    "session.copy.id": "ctrl+shift+i"
+  },
+  "theme": {
+    "name": "aura",
+    "mode": "dark"
+  },
+  "animations": true,
+  "session": {
+    "thinking": "show",
+    "new_location": "launch",
+    "permissions": "autoaccept",
+    "scrollbar": true
+  },
+  "tabs": {
+    "scope": "global",
+    "mode": "auto"
+  },
+  "attention": {
+    "notifications": true,
+    "sound": true
+  },
+  "debug": {
+    "devtools": true
+  }
+}

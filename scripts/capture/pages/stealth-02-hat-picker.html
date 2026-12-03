@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>stealth-02-hat-picker.png — hat-picker</title>
+<style>
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.viewport { position:relative; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.caption { position:absolute; top:0; left:0; width:1920px; height:56px; display:flex; align-items:center; gap:18px; padding:0 28px; background:#141414; border-bottom:1px solid #2e2e2e; color:#ffffff; font:600 20px/1 'OpenMono', ui-monospace, monospace; z-index:30; }
+.caption__file { color:#ffffff; white-space:nowrap; }
+.caption__tag { color:#808080; font-size:13px; font-weight:400; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+.caption__meta { margin-left:auto; color:#808080; font-size:13px; font-weight:400; white-space:nowrap; }
+.stage { position:absolute; top:56px; left:0; width:1920px; height:1024px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.s-panel { width:1240px; max-height:960px; overflow:auto; background:var(--s-page); color:var(--s-body); border:1px solid var(--s-borders); border-radius:12px; box-shadow:0 24px 70px rgba(0,0,0,.7); font:440 15px/1.6 'OpenMono', ui-monospace, monospace; }
+.s-bar { padding:12px 24px; background:var(--s-panels); border-bottom:1px solid var(--s-borders); color:var(--s-muted); font-size:12px; letter-spacing:.1em; }
+.s-main { padding:36px 48px 44px; }
+.s-badge { display:grid; place-items:center; width:96px; height:96px; border-radius:18px; background:var(--s-chips); border:1px solid var(--s-strong); color:var(--s-link); font-size:48px; }
+.s-main h2 { margin:24px 0 4px; color:var(--s-headings); font-size:30px; font-weight:600; }
+.s-state { margin:0 0 18px; color:var(--s-muted); }
+.s-state code { color:var(--s-link); }
+.s-note { max-width:900px; margin:0 0 28px; color:var(--s-body); }
+.s-swatches { display:flex; flex-wrap:wrap; gap:8px; }
+.s-swatch { display:inline-flex; align-items:center; gap:6px; padding:5px 9px; background:var(--s-subtle); border:1px solid var(--s-borders); border-radius:999px; font-size:12px; color:var(--s-muted); }
+.s-swatch i { width:12px; height:12px; border-radius:3px; border:1px solid var(--s-strong); }
+.s-swatch code { color:var(--s-headings); }
+</style>
+</head>
+<body>
+<div class="viewport">
+<div class="caption"><span class="caption__file">stealth-02-hat-picker.png</span><span class="caption__tag">stealth · stealthcode · hat-picker</span><span class="caption__meta">ADR-0007 §3 · 1920×1080 · scripts/capture/generate-pages.mjs (placeholder; palette from design/themes/stealthcode.json)</span></div>
+<div class="stage"><div class="s-panel" style="--s-page:#0C0C0C;--s-panels:#161616;--s-subtle:#1A1A1A;--s-chips:#242424;--s-borders:#2E2E2E;--s-strong:#4B4B4B;--s-muted:#8F8F8F;--s-body:#AEAEAE;--s-headings:#FAFAFA;--s-link:#6B8FFF"><div class="s-bar">STEALTHCODE · PERMISSION / BRAND STATE · ADR-0007 §3</div><div class="s-main"><div class="s-badge" aria-hidden="true">◈</div><h2>stealth-02-hat-picker.png</h2><p class="s-state">state: <code>hat-picker</code></p><p class="s-note">Placeholder panel. This state is named in ADR-0007 §3 but has no UI module in the build yet; it is rendered here with the exact StealthCode greyscale palette so the frame is capturable and auditable.</p><div class="s-swatches"><span class="s-swatch"><i style="background:#0C0C0C"></i>page <code>#0C0C0C</code></span><span class="s-swatch"><i style="background:#161616"></i>panels <code>#161616</code></span><span class="s-swatch"><i style="background:#1A1A1A"></i>subtle <code>#1A1A1A</code></span><span class="s-swatch"><i style="background:#242424"></i>chips <code>#242424</code></span><span class="s-swatch"><i style="background:#2E2E2E"></i>borders <code>#2E2E2E</code></span><span class="s-swatch"><i style="background:#4B4B4B"></i>strong <code>#4B4B4B</code></span><span class="s-swatch"><i style="background:#8F8F8F"></i>muted <code>#8F8F8F</code></span><span class="s-swatch"><i style="background:#AEAEAE"></i>body <code>#AEAEAE</code></span><span class="s-swatch"><i style="background:#FAFAFA"></i>headings <code>#FAFAFA</code></span><span class="s-swatch"><i style="background:#6B8FFF"></i>link <code>#6B8FFF</code></span></div></div></div></div>
+</div>
+</body>
+</html>

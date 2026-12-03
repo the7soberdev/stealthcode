@@ -1,0 +1,63 @@
+{
+  "id": "stealthcode",
+  "name": "StealthCode greyscale",
+  "description": "Grey-scale base adopted from the olliEcode OpenCode fork. Default selectable theme.",
+  "source": "ADR-0007 §2.B — olliEcode (OpenCode fork), StealthCode decision in §2",
+  "base_engine": "opencode@2.1.2",
+  "theme_registry": "stealthcode-local",
+  "default": true,
+  "default_variant": "dark",
+  "variants": {
+    "light": {
+      "page": "#FBFBFB",
+      "panels": "#FFFFFF",
+      "subtle": "#F5F5F5",
+      "chips": "#EEEEEE",
+      "borders": "#E0E0E0",
+      "strong": "#D2D2D2",
+      "muted": "#6B6B6B",
+      "body": "#5C5C5C",
+      "headings": "#161616",
+      "link": "#3B5CF6"
+    },
+    "dark": {
+      "page": "#0C0C0C",
+      "panels": "#161616",
+      "subtle": "#1A1A1A",
+      "chips": "#242424",
+      "borders": "#2E2E2E",
+      "strong": "#4B4B4B",
+      "muted": "#8F8F8F",
+      "body": "#AEAEAE",
+      "headings": "#FAFAFA",
+      "link": "#6B8FFF"
+    }
+  },
+  "geometry": {
+    "corners": "square except avatars, dots, pills and icons",
+    "icon_stroke_px": 1.5,
+    "icon_size_px": 16,
+    "dividers": "hairline",
+    "gradients": false,
+    "glows": false,
+    "text_shadows": false,
+    "source": "ADR-0007 §2.B"
+  },
+  "typography": {
+    "headings_labels": {
+      "family": "OpenMono",
+      "size_px": [12, 14],
+      "transform": "uppercase",
+      "tracking": "tracked"
+    },
+    "body": {
+      "family": "Inter",
+      "size_px": [15, 17],
+      "line_height": 1.5,
+      "measure_chars": 70
+    },
+    "minimum_size_px": 12,
+    "source": "ADR-0007 §2.B"
+  },
+  "unmapped_tokens": []
+}

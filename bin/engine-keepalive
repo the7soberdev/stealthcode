@@ -1,0 +1,52 @@
+#!/usr/bin/env bash
+# One supervisor for both the egress proxy and the v2.1.2 engine.
+# Intended to run as a systemd user service, Restart=always.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+mkdir -p "$ROOT/var/engine" "$ROOT/var/egress" "$ROOT/var/tor"
+LOG="$ROOT/var/engine/engine.log"
+EG_LOG="$ROOT/var/egress/egress.log"
+TOR_LOG="$ROOT/var/tor/tor.log"
+touch "$LOG" "$EG_LOG"
+
+start_egress() {
+  if [[ -f "$ROOT/var/egress/egress.pid" ]] && kill -0 "$(cat "$ROOT/var/egress/egress.pid")" 2>/dev/null; then
+    return 0
+  fi
+  python3 "$ROOT/egress/egress.py" serve >>"$EG_LOG" 2>&1 &
+  echo $! > "$ROOT/var/egress/egress.pid"
+}
+
+start_tor() {
+  if [[ -f "$ROOT/var/tor/tor.pid" ]] && kill -0 "$(cat "$ROOT/var/tor/tor.pid")" 2>/dev/null; then
+    return 0
+  fi
+  chmod 700 "$ROOT/var/tor"
+  tor -f "$ROOT/egress/torrc" >>"$TOR_LOG" 2>&1 &
+  echo $! > "$ROOT/var/tor/tor.pid"
+}
+
+start_engine() {
+  local pid
+  pid=$(python3 - <<'PY' 2>/dev/null || true
+import json, os
+p = os.path.expanduser("~/.stealthcode/state/opencode/service.json")
+try:
+    print(json.load(open(p)).get("pid", ""))
+except Exception:
+    pass
+PY
+)
+  if [[ -n "$pid" ]] && kill -0 "$pid" 2>/dev/null; then
+    return 0
+  fi
+  "$ROOT/bin/stealthcode-serve" >>"$LOG" 2>&1 &
+}
+
+while true; do
+  start_egress
+  start_tor
+  start_engine
+  sleep 15
+done

@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=1920, initial-scale=1">
+<title>ollie_theme_picker_live_preview.png — theme-picker</title>
+<style>
+:root { color-scheme: dark; }
+*, *::before, *::after { box-sizing: border-box; }
+html, body { margin:0; padding:0; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.viewport { position:relative; width:1920px; height:1080px; overflow:hidden; background:#080808; }
+.caption { position:absolute; top:0; left:0; width:1920px; height:56px; display:flex; align-items:center; gap:18px; padding:0 28px; background:#141414; border-bottom:1px solid #2e2e2e; color:#ffffff; font:600 20px/1 'OpenMono', ui-monospace, monospace; z-index:30; }
+.caption__file { color:#ffffff; white-space:nowrap; }
+.caption__tag { color:#808080; font-size:13px; font-weight:400; text-transform:uppercase; letter-spacing:.08em; white-space:nowrap; }
+.caption__meta { margin-left:auto; color:#808080; font-size:13px; font-weight:400; white-space:nowrap; }
+.stage { position:absolute; top:56px; left:0; width:1920px; height:1024px; display:flex; align-items:center; justify-content:center; overflow:hidden; }
+.o-card { width:1180px; max-height:960px; overflow:auto; background:var(--o-bg); color:var(--o-fg); border:1px solid #2a2a2a; border-left:6px solid var(--o-accent); border-radius:10px; box-shadow:0 24px 70px rgba(0,0,0,.6); font:440 15px/1.55 'OpenMono', ui-monospace, monospace; }
+.o-card__head { display:flex; align-items:center; justify-content:space-between; padding:12px 20px; background:var(--o-surface); border-bottom:1px solid #2a2a2a; }
+.o-surface { color:var(--o-accent); font-weight:600; text-transform:uppercase; letter-spacing:.08em; font-size:13px; }
+.o-state { color:var(--o-muted); font-size:12px; }
+.o-lines { padding:16px 20px; white-space:pre; background:var(--o-surface); border-bottom:1px solid #2a2a2a; font-size:15px; line-height:1.5; }
+.o-line { min-height:22px; }
+.o-swatches { display:flex; flex-wrap:wrap; gap:8px; padding:12px 20px; border-bottom:1px solid #2a2a2a; }
+.o-swatch { display:inline-flex; align-items:center; gap:6px; padding:4px 8px; background:var(--o-surface); border-radius:999px; font-size:12px; color:var(--o-muted); }
+.o-swatch i { width:12px; height:12px; border-radius:3px; border:1px solid rgba(255,255,255,.15); }
+.o-swatch code { color:var(--o-fg); }
+.o-data { padding:14px 20px 22px; font-size:13px; }
+.o-map { display:grid; grid-template-columns:200px 1fr; gap:2px 14px; margin:0; }
+.o-map dt { color:var(--o-accent); }
+.o-map dd { margin:0; min-width:0; overflow-wrap:anywhere; }
+.o-list { margin:0; padding-left:18px; list-style:'· '; }
+.o-str { color:var(--o-fg); } .o-num { color:#d9a85c; } .o-bool { color:#6fbf73; } .o-null { color:var(--o-muted); }
+</style>
+</head>
+<body>
+<div class="viewport">
+<div class="caption"><span class="caption__file">ollie_theme_picker_live_preview.png</span><span class="caption__tag">ollie · ollie · theme-picker</span><span class="caption__meta">ADR-0007 §3 · 1920×1080 · app/src/ollie/shell.js</span></div>
+<div class="stage"><div class="o-card" style="--o-bg:#0a0a0a;--o-surface:#141414;--o-accent:#5c8ed9;--o-fg:#e5e5e5;--o-muted:#a0a0a0"><div class="o-card__head"><span class="o-surface">theme-picker</span><span class="o-state">ollie_theme_picker_live_preview.png</span></div><div class="o-lines"><div class="o-line">  › Ollie (current)</div>
+<div class="o-line">    Dracula</div>
+<div class="o-line">    Tokyo Night</div>
+<div class="o-line">    Nord</div>
+<div class="o-line">    Catppuccin</div>
+<div class="o-line">    Monokai</div>
+<div class="o-line">  live preview: Ollie</div></div><div class="o-swatches"><span class="o-swatch"><i style="background:#0a0a0a"></i>bgBase <code>#0a0a0a</code></span><span class="o-swatch"><i style="background:#141414"></i>bgSurface <code>#141414</code></span><span class="o-swatch"><i style="background:#5c8ed9"></i>borderAccent <code>#5c8ed9</code></span><span class="o-swatch"><i style="background:#e5e5e5"></i>textBase <code>#e5e5e5</code></span><span class="o-swatch"><i style="background:#5c8ed9"></i>primary <code>#5c8ed9</code></span><span class="o-swatch"><i style="background:#6fbf73"></i>success <code>#6fbf73</code></span><span class="o-swatch"><i style="background:#d9a85c"></i>warning <code>#d9a85c</code></span><span class="o-swatch"><i style="background:#d96b6b"></i>error <code>#d96b6b</code></span><span class="o-swatch"><i style="background:#5cb8d9"></i>info <code>#5cb8d9</code></span></div><div class="o-data"><dl class="o-map"><dt>surface</dt><dd><span class="o-str">theme-picker</span></dd><dt>width</dt><dd><span class="o-num">60</span></dd><dt>backdrop</dt><dd><span class="o-str">rgba(0,0,0,.78)</span></dd><dt>title</dt><dd><span class="o-str">Theme</span></dd><dt>body</dt><dd><ul class="o-list"><li><span class="o-str">  Theme</span></li></ul></dd><dt>footer</dt><dd><span class="o-str">↑/↓ move   ↵ apply   esc cancel</span></dd><dt>current</dt><dd><span class="o-str">ollie</span></dd><dt>previewTheme</dt><dd><span class="o-str">ollie</span></dd><dt>themes</dt><dd><ul class="o-list"><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">ollie</span></dd><dt>name</dt><dd><span class="o-str">Ollie (current)</span></dd><dt>current</dt><dd><span class="o-bool">true</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">true</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">› Ollie (current)</span></dd></dl></li><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">dracula</span></dd><dt>name</dt><dd><span class="o-str">Dracula</span></dd><dt>current</dt><dd><span class="o-bool">false</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">false</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">  Dracula</span></dd></dl></li><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">tokyo-night</span></dd><dt>name</dt><dd><span class="o-str">Tokyo Night</span></dd><dt>current</dt><dd><span class="o-bool">false</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">false</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">  Tokyo Night</span></dd></dl></li><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">nord</span></dd><dt>name</dt><dd><span class="o-str">Nord</span></dd><dt>current</dt><dd><span class="o-bool">false</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">false</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">  Nord</span></dd></dl></li><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">catppuccin</span></dd><dt>name</dt><dd><span class="o-str">Catppuccin</span></dd><dt>current</dt><dd><span class="o-bool">false</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">false</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">  Catppuccin</span></dd></dl></li><li><dl class="o-map"><dt>id</dt><dd><span class="o-str">monokai</span></dd><dt>name</dt><dd><span class="o-str">Monokai</span></dd><dt>current</dt><dd><span class="o-bool">false</span></dd><dt>adrFidelity</dt><dd><span class="o-bool">false</span></dd><dt>preview</dt><dd><span class="o-null">[object]</span></dd><dt>label</dt><dd><span class="o-str">  Monokai</span></dd></dl></li></ul></dd><dt>preview</dt><dd><dl class="o-map"><dt>themeId</dt><dd><span class="o-str">ollie</span></dd><dt>swatches</dt><dd><dl class="o-map"><dt>bgBase</dt><dd><span class="o-str">#0a0a0a</span></dd><dt>bgSurface</dt><dd><span class="o-str">#141414</span></dd><dt>borderAccent</dt><dd><span class="o-str">#5c8ed9</span></dd><dt>textBase</dt><dd><span class="o-str">#e5e5e5</span></dd><dt>primary</dt><dd><span class="o-str">#5c8ed9</span></dd><dt>success</dt><dd><span class="o-str">#6fbf73</span></dd><dt>warning</dt><dd><span class="o-str">#d9a85c</span></dd><dt>error</dt><dd><span class="o-str">#d96b6b</span></dd><dt>info</dt><dd><span class="o-str">#5cb8d9</span></dd></dl></dd></dl></dd></dl></div></div></div>
+</div>
+</body>
+</html>

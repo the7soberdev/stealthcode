@@ -1,0 +1,7 @@
+{
+  "name": "stealthcode-cyber-master",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "description": "Model-agnostic prompt injection layer for cybersecurity and reverse engineering"
+}

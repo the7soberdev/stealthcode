@@ -1,0 +1,136 @@
+{
+  "id": "opencode",
+  "name": "OpenCode v2 dark",
+  "description": "OpenCode v2.x terminal + web palette, captured from the v2 dark theme. Visual target only; base engine stays at OpenCode 2.1.2.",
+  "source": "ADR-0007 §1 — Exact palette — OpenCode v2 dark (source-verified)",
+  "base_engine": "opencode@2.1.2",
+  "theme_registry": "stealthcode-local",
+  "default": false,
+  "default_variant": "dark",
+  "variants": {
+    "dark": {
+      "background": {
+        "base": "#080808",
+        "raised": {
+          "base": "#141414",
+          "high": "#202020",
+          "max": "#303030"
+        }
+      },
+      "text": {
+        "base": "#ffffff",
+        "muted": "#808080"
+      },
+      "border": {
+        "base": "#484848",
+        "scrollbar": "#606060"
+      },
+      "accent": {
+        "400": "#7699fe",
+        "500": "#426097",
+        "600": "#23344b"
+      },
+      "status": {
+        "error": "#ef6c6c",
+        "warning": "#f5a742",
+        "success": "#9ee77a",
+        "info": "#7699fe"
+      },
+      "diff": {
+        "add": {
+          "text": "#4fd6be",
+          "fill": "#20303b",
+          "gutter": "#1b2b34"
+        },
+        "removed": {
+          "text": "#c53b53",
+          "fill": "#37222c",
+          "gutter": "#2d1f26"
+        },
+        "context_hunk": "#828bb8",
+        "line_numbers": "#8f8f8f",
+        "intra_line": {
+          "add": "#b8db87",
+          "remove": "#e26a75"
+        }
+      },
+      "syntax": {
+        "comment": "#808080",
+        "keyword": "#9d7cd8",
+        "function": "#fab283",
+        "variable": "#e06c75",
+        "string": "#7fd88f",
+        "number": "#f5a742",
+        "type": "#e5c07b",
+        "operator": "#56b6c2",
+        "punctuation": "#eeeeee"
+      },
+      "markdown": {
+        "heading": "#9d7cd8",
+        "link": "#fab283",
+        "link_text": "#56b6c2",
+        "code": "#7fd88f"
+      },
+      "agent": {
+        "blue": null,
+        "purple": null,
+        "green": null,
+        "orange": null,
+        "red": null
+      },
+      "_note": "ADR §1 names the five agent colors but supplies no hex values. They are left null instead of inventing colors. Everything else in this variant is verbatim from the ADR table."
+    },
+    "light": {
+      "background": {
+        "base": "#ffffff",
+        "raised": "#f2f2f2"
+      },
+      "text": {
+        "base": "#101010"
+      },
+      "border": {
+        "base": "#b8b8b8"
+      },
+      "diff": {
+        "add": {
+          "text": "#1e725c",
+          "fill": "#d5e5d5"
+        }
+      },
+      "_note": "ADR §1 specifies only these five light-mode values. Unlisted tokens inherit the dark variant until the upstream light palette is specified."
+    }
+  },
+  "web": {
+    "background": {
+      "base": "#161616"
+    },
+    "layers": {
+      "base": "#242424",
+      "raised": "#2e2e2e",
+      "high": "#3a3a3a",
+      "max": "#5c5c5c"
+    },
+    "text": {
+      "base": "#fafafa",
+      "secondary": "#aeaeae",
+      "muted": "#808080"
+    },
+    "accent": "#7698fd",
+    "focus": "#a2bcff",
+    "border": "rgba(255,255,255,0.10)",
+    "composer_radius": "12px",
+    "send_radius": "6px",
+    "source": "ADR-0007 §1 — Desktop/web app"
+  },
+  "typography": {
+    "ui_family": "Inter",
+    "ui_weights": [440, 530],
+    "mono_family": "OpenMono",
+    "editor_size": "13px/20px",
+    "editor_weight": 440,
+    "source": "ADR-0007 §1 — Desktop/web app"
+  },
+  "unmapped_tokens": [
+    "agent.blue / agent.purple / agent.green / agent.orange / agent.red — ADR §1 gives names only, no hex"
+  ]
+}

@@ -1,0 +1,49 @@
+# StealthCode CLI — v1.0.0
+
+`stealthcode` works identically from a published install and from a local checkout. The front layer (`bin/stealthcode`) handles StealthCode's own commands, then hands off to `scripts/stealthcode-launch`, which isolates config/data/state/cache and starts the pinned OpenCode 2.1.2 core.
+
+## Commands
+
+| Command | What it does |
+|---|---|
+| `stealthcode` | Start with the graphical interface (isolated instance) |
+| `stealthcode --version` / `-v` | Print `stealthcode 1.0.0` — StealthCode's version, not the core's |
+| `stealthcode --help` / `-h` | Full help |
+| `stealthcode --no-ui` / `--serve` | Headless: v2 API + MCP + agents, no TUI and no web UI |
+| `stealthcode -p "prompt"` / `--prompt` | One prompt, no interface |
+| `stealthcode -c` / `--continue` | Resume last session |
+| `stealthcode -s ID` / `--session` | Resume a specific session |
+| `stealthcode run ...` | One-shot run in the isolated instance |
+| `stealthcode verify` | Run cyber + loop + lock gate suites |
+| `stealthcode service ...` | start / stop / status / restart |
+| `stealthcode plugin ...`, `stealthcode mcp ...`, `stealthcode debug ...` | passed through to the core |
+| `stealthcode /path/to/project` | Start the interface in that directory |
+
+## Headless mode
+
+`stealthcode --no-ui` uses the core's `serve` subcommand (2.1.2's `--server` flag requires a bind address and is not used here). It prints a local listen URL and one-time password, then stays up. Expected output begins:
+
+```
+server listening on http://127.0.0.1:4096
+server password <one-time>
+```
+
+No TUI or web UI is loaded. MCP servers and agents still initialize from the isolated config. Set `STEALTHCODE_ROOT` to change the state directory.
+
+## Why `--version` is 1.0.0
+
+The old local launcher forwarded `-v`/`--version` straight to the OpenCode binary, which returned the core's version. The new front layer intercepts it and prints StealthCode's own version. The core version is always 2.1.2 (see `package.json` `stealthcode.opencode`); the interface visually copies 2.4.2 but does not install or run a newer core.
+
+## Install from the repo
+
+```bash
+bash scripts/install.sh          # installs to ~/.local/bin by default
+export PATH="$HOME/.local/bin:$PATH"
+stealthcode --version            # stealthcode 1.0.0
+```
+
+`install.sh` is idempotent: it seeds the config tree only when empty and never overwrites an existing config or credential. Override with `STEALTHCODE_PREFIX` and `STEALTHCODE_ROOT`. The installer locates an existing OpenCode binary; if the 2.1.2 core lives elsewhere, set `STEALTHCODE_BIN`.
+
+## Isolation
+
+Every mode runs with its own `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME`, `XDG_CACHE_HOME`, `TMPDIR`, a distinct `OPENCODE_DB`, and project/Claude config disabled. Inherited `OPENCODE_*` variables are stripped before launch so a remote server or project override cannot redirect the instance into the main one. Published installs can point config at the repo tree by setting `STEALTHCODE_USE_REPO_CONFIG=1`.

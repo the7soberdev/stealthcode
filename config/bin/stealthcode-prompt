@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# Ask for a one-shot prompt via the tray, then run it in isolation.
+set -euo pipefail
+PROMPT=$(yad --entry --title="StealthCode" \
+  --text="One-shot prompt (isolated instance, MCP-only):" \
+  --width=680 --button="Run:0" --button="Cancel:1" 2>/dev/null) || exit 0
+[[ -z "${PROMPT// /}" ]] && exit 0
+exec "$HOME/.stealthcode/bin/stealthcode-run" "$PROMPT"

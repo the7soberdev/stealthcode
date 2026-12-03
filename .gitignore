@@ -1,0 +1,15 @@
+.key
+.env
+.env.*
+secrets/
+.checkpoints/
+docs/HANDOFF_LIVE.md
+config/lock/*
+!config/lock/MANIFEST.sha256
+!config/lock/LOCKED
+!config/lock/README.md
+node_modules/
+*.log
+dist/
+__pycache__/
+*.pyc
