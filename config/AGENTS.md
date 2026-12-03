@@ -405,7 +405,7 @@ Standing rules while the layer is active:
 
 ## REPOSITORY ACCESS POLICY (operator decision, 2026-11-30)
 
-- The GitHub repo `the7soberdev/stealthcode` was created fresh from the logged-in browser session. It is **private for now**; make it public only on the operator's explicit instruction.
+- The GitHub repo `the7soberdev/stealthcode` is **public** as of 2026-12-03 by explicit operator instruction. Only the community edition is published; the full-access tree, sessions, memories, and credentials stay local.
 - Community edition access = closed-source configuration files only (stubbed UI, no operator working tree, no sessions, no memories, no credentials).
 - The full-access version stays local at `~/Projects/stealthcode`. Only the operator updates it. Never push it to a community-visible remote.
 - The published community tree lives at `~/Projects/stealthcode-community` and tracks `origin/main` on `the7soberdev/stealthcode`.

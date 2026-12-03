@@ -29,11 +29,11 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
 
 - Lock prevents silent rewrite and detects drift; it is not DRM. A user with local shell ownership can chmod files, but the verify gate then fails.
 - Community edition cannot copy the full-access CLI source because that source is not in this repo.
-- Remote visibility stays PRIVATE. Do not flip to public without explicit operator instruction.
+- Remote visibility is PUBLIC as of 2026-12-03 by explicit operator instruction; the published tree is scrubbed and sealed.
 
 ## 2026-12-03 privacy correction
 
-A temporary public visibility change exposed the earlier release. It has been reverted to PRIVATE. All personal/public IP literals in the published tree were replaced with RFC 5737 documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) or loopback where functionally required. Version strings were left intact. The published history was rewritten to a single clean commit so the exposed literals are no longer reachable from `main`.
+A temporary public visibility change exposed an earlier release. It was reverted to PRIVATE, the tree was scrubbed, and then the cleaned release was made PUBLIC again by operator instruction. All personal/public IP literals in the published tree were replaced with RFC 5737 documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`) or loopback where functionally required. Version strings were left intact. The published history was rewritten to a single clean commit so the exposed literals are no longer reachable from `main`.
 
 Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 real private/public addresses, 0 session IDs, 0 personal emails, 0 token-like strings.
 

@@ -5,9 +5,7 @@
   history, checkpoints, credentials or personal paths are included.
 - The **full-access version** stays local with the operator. Only the operator
   can update it. It is never pushed to a community-visible remote.
-- Decision changed on 2026-11-30: the GitHub repository is **private for now**.
-  It will be made public later, on the operator's instruction. Do not flip the
-  visibility early.
+- The GitHub repository is **public** as of 2026-12-03 by explicit operator instruction. Only the sealed community edition is published; the full-access tree, sessions, memories, credentials, and personal paths stay local.
 - The fresh GitHub repo is created from the logged-in browser session and is
   not attached to the operator's current OpenCode sessions, memory files or
   vaults. No session database, auth file, API key or Obsidian content ships.
