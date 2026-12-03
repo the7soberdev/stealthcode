@@ -76,7 +76,7 @@ See `INSTALL.md`, `docs/API_KEYS.md`, and `docs/MCP_GUIDE.md` for detail.
 ## Layout
 
 ```
-app/       empty UI shell (stubbed interactive modules, stub interface)
+app/       full custom TUI (stubbed interactive modules, stub interface)
 config/    config tree, packets, plugins, commands, agents (no personal data)
 design/    theme JSONs, tokens, icon docs
 docs/      API key, CLI, permissions, MCP, release, build prompt, screenshots

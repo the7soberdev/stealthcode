@@ -1,3 +1,4295 @@
 #!/usr/bin/env node
-console.log("StealthCode community edition — interface not included.");
-process.exit(0);
+/**
+ * StealthCode interactive terminal interface.
+ *
+ * Real widget tree: selectable tabs, scrollable transcript, selectable MCP
+ * rows, editable composer, slash menu and status strip. The engine bridge
+ * talks to the pinned OpenCode 2.1.2 launcher via its `api` subcommand.
+ */
+import fs from "node:fs"
+import http from "node:http"
+import os from "node:os"
+import path from "node:path"
+import { execFileSync, execSync } from "node:child_process"
+import { fileURLToPath } from "node:url"
+
+import {
+  initialState, selectTab, selectMCP, setTabs, setMCP, setContext, setNotice,
+  setComposer, deleteComposer, setThinking, setSlash, setModel, setAgent, setTheme, setPanelTitle, setFocus,
+  appendMessage, setMessages, setBlocks, appendBlock, selectBlock,
+  scrollTranscript, setTranscriptScroll, beginSelection, extendSelection, toggleStatus,
+  pushNotification, dismissNotification, clearNotifications, expireNotifications,
+} from "../src/interactive/state.js"
+import { THEME_LIST, resolveTheme } from "../src/interactive/theme.js"
+import {
+  createPermissionState, createQuestionState, drawPermissionDialog, drawQuestionDialog,
+  PERMISSION_OPTIONS,
+} from "../src/interactive/dialogs.js"
+import {
+  BUILTIN_AGENTS, normalizeAgents, cycleAgentName, buildSessionRows, buildHelpRows,
+} from "../src/interactive/modals.js"
+import {
+  atMentionQuery, collectWorkspaceFiles, filterAtMentions, applyAtMention,
+} from "../src/interactive/composer-modes.js"
+import {
+  parseUnifiedDiff, createDiffState, closedDiffState, drawDiffViewer,
+} from "../src/interactive/diff-viewer.js"
+import { normalizeParts, partKey } from "../src/interactive/parts.js"
+import { Grid } from "../src/interactive/grid.js"
+import { computeRegions } from "../src/interactive/layout.js"
+import { createWidgets, renderAll, hitTestAll, WHEEL_DIVISOR } from "../src/interactive/widgets.js"
+import {
+  filterSlash, slashQueryFromComposer, isSlashDraft, LOCAL_SLASH_NAMES,
+  paletteEntries, PALETTE_ACTIONS, SLASH_COMMANDS,
+} from "../src/interactive/slash.js"
+import { SETTINGS_SECTIONS, settingsRows, clampSettings } from "../src/interactive/settings.js"
+import { openEventStream, classifyEvent, applyStreamEvent, STREAM_SOURCE } from "../src/interactive/stream.js"
+import { kittyImageSequence, nativeBackdropEnabled, IMAGE_SOURCE } from "../src/interactive/backdrop.js"
+import { NOTICE_TEXT, copyToClipboard, selectionText, blockText } from "../src/interactive/clipboard.js"
+import {
+  messageText, messageRole, messageSourceID, messageContentParts, buildSeedEntries, hasUserMessage,
+} from "../src/interactive/messages.js"
+import { homeDir, stateRoot, configRoot } from "../src/interactive/platform.js"
+import { MODE_ENTRIES, filteredModes, applyMode } from "../src/interactive/modes.js"
+import { parseServerDraft, mergeServerConfig } from "../src/interactive/mcp-add.js"
+import {
+  TURBO_LABEL, TURBO_ON_COLOR, TURBO_OFF_COLOR, TURBO_GLOW, TURBO_DISCLAIMER,
+  TURBO_STATE_PATH, TURBO_CONFIG_PATH, TURBO_SOURCE_CONFIG,
+  turboDisclaimer, slimConfig, initialTurboState, toggleTurbo, confirmTurbo,
+  adminAccessFor, turboButtonRect, hitTestTurbo, turboButtonLabel, turboButtonColors,
+} from "../src/interactive/turbo.js"
+import {
+  applyLimitlessRegions, paintLimitlessButton, hitTestLimitless,
+  armLimitless, disarmLimitless, getLimitlessState, onLimitlessStateChanged,
+} from "../src/interactive/limitless.js"
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
+const STATE = stateRoot()
+const LAUNCHER = process.env.STEALTHCODE_LAUNCHER || path.join(STATE, "bin", "stealthcode")
+const GUI_LOG = path.join(ROOT, "var", "engine", "gui.log")
+function logGui(message) {
+  try {
+    fs.appendFileSync(GUI_LOG, `${new Date().toISOString()} ${String(message).slice(0, 600)}\n`)
+  } catch {}
+}
+const PINNED_FILE = path.join(STATE, "pinned-sessions.json")
+
+const MAX_TABS = 6
+const TRANSCRIPT_LIMIT = 8
+// Used only when /api/model does not publish a real limit for the active model.
+export const CONTEXT_WINDOW_FALLBACK = 200_000
+const TEST_MODE = process.env.STEALTHCODE_TEST === "1"
+
+/** Raise a footer notice and a popup toast. Pure state; no I/O. */
+function notify(text, level = "info", ttl = 5000) {
+  const message = String(text ?? "").trim()
+  if (!message) return
+  state = setNotice(state, message)
+  notificationSeq += 1
+  state = pushNotification(state, {
+    id: `toast-${Date.now()}-${notificationSeq}`,
+    text: message,
+    level,
+    ttl,
+  })
+  frame()
+}
+
+/** Expire old toasts on a slow timer; no timers in fake-input/TEST mode. */
+function pruneNotifications() {
+  const next = expireNotifications(state)
+  if (next === state) return
+  state = next
+  frame()
+}
+
+function startNotificationTimer() {
+  if (notificationTimer || inputTestMode || TEST_MODE) return
+  notificationTimer = setInterval(pruneNotifications, 1000)
+  notificationTimer.unref?.()
+}
+
+/** Copy notice lifetime, in milliseconds. */
+export const COPY_NOTICE_MS = 2500
+/** Fallback when the active model publishes no variants on GET /api/model. */
+export const EFFORT_VARIANTS = Object.freeze(["none", "low", "medium", "high", "xhigh", "max"])
+/** Reasoning effort applied to any session that arrives without a variant. */
+export const DEFAULT_EFFORT = "medium"
+let copyTimer = null
+let dragActive = false
+let notificationSeq = 0
+let notificationTimer = null
+// Local user bubbles pending engine confirmation: sourceID -> prompt text.
+const pendingUserSources = new Map()
+
+let state = initialState()
+let modelLimits = []
+let sessionID = process.env.STEALTHCODE_SESSION || ""
+// The active session's model identity and reasoning-effort variant. Every
+// model switch (picker, /effort, tab change, boot) updates this in memory so
+// the next request and the metadata strip both reflect the same choice.
+let activeModel = { id: "", providerID: "opencode", variant: "" }
+let sessionIDs = []
+let sessions = []
+let knownAssistants = 0
+// Live part stream: partKey -> latest normalized block. Tool parts keep their
+// id key so a running card and its completed update collapse into one card.
+let liveParts = new Map()
+let thinkTimer = null
+let replyTimer = null
+let thinkingStart = 0
+let previousGrid = null
+let previousSize = ""
+const widgets = createWidgets()
+const isTTY = Boolean(process.stdin.isTTY && process.stdout.isTTY)
+
+// --- Overlay state --------------------------------------------------------
+// ctrl+p palette and the /models picker are driven here rather than in
+// widgets.js so the command registry and widget tree stay untouched. Both
+// panels are painted into the transcript rect, after renderAll, and are
+// clipped there — status, metadata, footer and composer are never overdrawn.
+const OVERLAY = Object.freeze({
+  text: 255, muted: 242, dim: 240, accent: 141, raised: 235, surface: 233,
+})
+let palette = { open: false, query: "", selected: 0 }
+let picker = { open: false, models: [], selected: 0, query: "", applied: "" }
+let effortPicker = { open: false, variants: [], selected: 0, query: "", applied: "" }
+let themePicker = { open: false, themes: THEME_LIST, selected: 0, query: "", previous: "stealthcode", applied: "" }
+let permissionPrompt = createPermissionState()
+let questionPrompt = createQuestionState()
+let dialogHit = null
+let agentPicker = { open: false, agents: [...BUILTIN_AGENTS], selected: 0, query: "" }
+let modePicker = { open: false, selected: 0, query: "" }
+let sessionPicker = { open: false, selected: 0, query: "", renameMode: false, renameText: "" }
+let mcpModal = { open: false, selected: 0, query: "", add: false, addStep: 0, addName: "", addType: "local", addValue: "" }
+let helpModal = { open: false, selected: 0, query: "" }
+// Additive Settings overlay. In-memory only; no config/session/auth writes.
+let settingsOpen = false
+let settingsSection = 0
+let settingsSelected = 0
+let settingsQuery = ""
+let pinnedSessions = new Set()
+let mentionMenu = { open: false, selected: 0, dismissed: false, files: [] }
+let shellMode = false
+let queuedPrompts = []
+// Parallel to queuedPrompts: "prompt" (default) or "ask" (non-interrupt question).
+let queuedKinds = []
+let shellRunner = (cmd) => execSync(cmd, { cwd: process.cwd(), encoding: "utf8", timeout: 15000 })
+let leaderPending = false
+let sidebarHidden = false
+let findBar = { open: false, query: "", matches: [], index: 0 }
+let undoneStack = []
+let diffViewer = closedDiffState()
+let injectedDiff = null
+const DOUBLE_ESC_MS = 450
+let lastEscAt = 0
+let promptHistory = []
+let historyIndex = -1
+let historyDraft = ""
+let messageMenu = { open: false, kind: "", index: -1, blockId: "", selectId: "", selected: 0, options: [] }
+let hoverTab = { index: -1, since: 0, offset: 0 }
+let hoverTimer = null
+const HOVER_DELAY_MS = 1500
+let modelCatalog = []
+let injectedModels = null
+let overlayRect = null
+
+// --- Turbo mode ------------------------------------------------------------
+// `turbo` is the pure state machine from turbo.js. The driver alone owns the
+// config files, the STEALTHCODE_CONFIG env var and the persisted state file.
+let turbo = initialTurboState()
+let turboModal = { open: false, selected: 0 }
+let turboHit = null
+let turboPreviousConfig = ""
+const HOME_DIR = homeDir()
+function defaultTurboPaths() {
+  return {
+    state: path.join(HOME_DIR, ".stealthcode/state/turbo.json"),
+    config: path.join(HOME_DIR, ".stealthcode/config/opencode/opencode.turbo.json"),
+    source: path.join(ROOT, TURBO_SOURCE_CONFIG),
+  }
+}
+let turboPaths = defaultTurboPaths()
+/** Observable I/O intents from turbo flows; pure tests never touch disk. */
+export const turboLog = []
+
+// --- Limitless driver (additive; the controller owns the flag file) -----
+let limitlessLastState = getLimitlessState()
+onLimitlessStateChanged((next) => {
+  limitlessLastState = next
+  notify(next === "ARM_FAILED"
+    ? "LIMITLESS ARM FAILED — halted, no recovery"
+    : `LIMITLESS ${next}`, next === "ARM_FAILED" ? "error" : next === "ARMED" ? "spicy" : "info")
+})
+
+async function handleLimitlessClick() {
+  if (!sessionID || !/^ses_/.test(sessionID)) {
+    state = setNotice(state, "LIMITLESS needs an active ses_ session")
+    frame()
+    return
+  }
+  const next = getLimitlessState() === "DISARMED"
+    ? await armLimitless(sessionID)
+    : await disarmLimitless()
+  state = setNotice(state, `LIMITLESS ${next}`)
+  frame()
+}
+
+// --- Input-path test hooks -------------------------------------------------
+// The key path below is driven by a fake byte stream in the unit tests. TEST_MODE
+// suppresses engine I/O and timers so a feed can be asserted synchronously.
+export const submitLog = []
+export const transportCalls = []
+let inputTestMode = false
+let promptTransport = api
+
+/** Reset the input path to a known, engine-free state for a fake key sequence. */
+export function resetInputForTests({ session = "ses_test_input", models, model, variant = "", rate = "" } = {}) {
+  inputTestMode = true
+  sessionID = String(session)
+  state = initialState()
+  if (model) {
+    const source = typeof model === "string" ? { id: model } : model
+    const id = String(source.id || "")
+    const v = String(source.variant ?? variant ?? "")
+    activeModel = {
+      id,
+      providerID: String(source.providerID || "opencode"),
+      variant: v,
+    }
+    if (id) state = setModel(state, `${id}${v ? ` · ${v}` : ""}`)
+  }
+  if (rate) state = { ...state, rate: String(rate) }
+  submitLog.length = 0
+  transportCalls.length = 0
+  promptTransport = (method, route, body) => {
+    transportCalls.push({ method, route, body })
+    return {}
+  }
+  widgets.composer.scroll = 0
+  widgets.composer.lastText = null
+  widgets.composer.lastCursor = -1
+  inputBuffer = ""
+  dragActive = false
+  if (copyTimer) { clearTimeout(copyTimer); copyTimer = null }
+  widgets.transcript.endDrag()
+  widgets.transcript.wheelRemainder = 0
+  palette = { open: false, query: "", selected: 0 }
+  picker = { open: false, models: [], selected: 0, query: "", applied: "" }
+  effortPicker = { open: false, variants: [], selected: 0, query: "", applied: "" }
+  themePicker = { open: false, themes: THEME_LIST, selected: 0, query: "", previous: "stealthcode", applied: "" }
+  permissionPrompt = createPermissionState()
+  questionPrompt = createQuestionState()
+  dialogHit = null
+  agentPicker = { open: false, agents: [...BUILTIN_AGENTS], selected: 0, query: "" }
+  modePicker = { open: false, selected: 0, query: "" }
+  sessionPicker = { open: false, selected: 0, query: "", renameMode: false, renameText: "" }
+  mcpModal = { open: false, selected: 0, query: "", add: false, addStep: 0, addName: "", addType: "local", addValue: "" }
+  helpModal = { open: false, selected: 0, query: "" }
+  pinnedSessions = new Set()
+  sessions = []
+  mentionMenu = { open: false, selected: 0, dismissed: false, files: [] }
+  shellMode = false
+  queuedPrompts = []
+  queuedKinds = []
+  shellRunner = (cmd) => execSync(cmd, { cwd: process.cwd(), encoding: "utf8", timeout: 15000 })
+  leaderPending = false
+  sidebarHidden = false
+  findBar = { open: false, query: "", matches: [], index: 0 }
+  undoneStack = []
+  diffViewer = closedDiffState()
+  injectedDiff = null
+  lastEscAt = 0
+  promptHistory = []
+  historyIndex = -1
+  historyDraft = ""
+  messageMenu = { open: false, kind: "", index: -1, blockId: "", selectId: "", selected: 0, options: [] }
+  hoverTab = { index: -1, since: 0, offset: 0 }
+  if (hoverTimer) { clearInterval(hoverTimer); hoverTimer = null }
+  overlayRect = null
+  turbo = initialTurboState()
+  turboModal = { open: false, selected: 0 }
+  turboHit = null
+  turboLog.length = 0
+  turboPaths = defaultTurboPaths()
+  if (turboPreviousConfig) process.env.STEALTHCODE_CONFIG = turboPreviousConfig
+  else delete process.env.STEALTHCODE_CONFIG
+  turboPreviousConfig = ""
+  // A test can inject the exact shape GET /api/model returns, so the picker
+  // exercises the real normalization path without touching the launcher.
+  injectedModels = Array.isArray(models) ? models : null
+  modelCatalog = injectedModels ? normalizeModels(injectedModels) : []
+  const source = typeof model === "string" ? { id: model } : (model || {})
+  activeModel = {
+    id: String(source.id || modelCatalog[0]?.id || "hy4-flash-free"),
+    providerID: String(source.providerID || "opencode"),
+    variant: String(source.variant ?? variant ?? ""),
+  }
+  return inputSnapshot()
+}
+
+/** Inject a fake GET /api/model payload for picker tests. */
+export function injectModelsForTests(models) {
+  injectedModels = Array.isArray(models) ? models : null
+  modelCatalog = injectedModels ? normalizeModels(injectedModels) : []
+  return [...modelCatalog]
+}
+
+/** Inject a permission prompt for dialog tests. */
+export function injectPermissionForTests(perm) {
+  permissionPrompt = createPermissionState(perm)
+}
+
+/** Inject a question prompt for dialog tests. */
+export function injectQuestionForTests(question) {
+  questionPrompt = createQuestionState(question)
+}
+
+/** Inject fake sessions for session picker tests. */
+export function injectSessionsForTests(list) {
+  sessions = Array.isArray(list) ? list.map((s) => ({ ...s })) : []
+}
+
+/** Redirect turbo state/config paths for an isolated test run. */
+export function injectTurboPathsForTests(paths = {}) {
+  turboPaths = { ...turboPaths, ...paths }
+  turboLog.length = 0
+  return { ...turboPaths }
+}
+
+/** Pure projection: the effort a session should receive on activation. */
+export function defaultVariantForSession(session) {
+  const raw = session?.model
+  const variant = typeof raw === "object" && raw !== null ? String(raw?.variant ?? "") : ""
+  return variant ? "" : DEFAULT_EFFORT
+}
+
+/** Drive the boot-time effort default through the fake transport. */
+export function applyDefaultEffortForTests(session = {}) {
+  const applied = ensureDefaultEffort(session)
+  return { applied, ...inputSnapshot() }
+}
+
+/** Inject fake workspace files for @ autocomplete tests. */
+export function injectFilesForTests(files) {
+  mentionMenu.files = Array.isArray(files) ? [...files] : []
+}
+
+/** Inject a fake shell runner for ! shell mode tests. */
+export function injectShellRunnerForTests(fn) {
+  shellRunner = typeof fn === "function" ? fn : shellRunner
+}
+
+/** Inject a fake unified diff string or parsed file list for diff viewer tests. */
+export function injectDiffForTests(rawOrFiles) {
+  injectedDiff = typeof rawOrFiles === "string"
+    ? parseUnifiedDiff(rawOrFiles)
+    : Array.isArray(rawOrFiles) ? rawOrFiles : []
+}
+
+/** Toggle thinking state for tests (e.g. double-Esc interrupt). */
+export function injectThinkingForTests(active = true) {
+  state = setThinking(state, active ? { active: true, startedAt: Date.now(), elapsedMs: 0 } : false)
+}
+
+/** Advance tab hover timer for tests (e.g. 1.5s marquee scroll). */
+export function advanceTabHoverForTests(elapsedMs = 1500) {
+  if (hoverTab.index < 0) return
+  if (elapsedMs >= HOVER_DELAY_MS) {
+    hoverTab.offset += 1
+    state = { ...state, hoverTab: { index: hoverTab.index, offset: hoverTab.offset } }
+  }
+}
+
+/** Observable snapshot of the composer, slash menu and submitted prompts. */
+export function inputSnapshot() {
+  return {
+    composer: String(state.composer ?? ""),
+    cursor: Math.trunc(state.cursor) || 0,
+    focus: state.focus,
+    activeTab: state.activeTab,
+    slash: { ...state.slash },
+    palette: { ...palette },
+    picker: {
+      open: picker.open,
+      selected: picker.selected,
+      query: picker.query,
+      applied: picker.applied,
+      models: picker.models.map((model) => ({ ...model })),
+    },
+    effort: {
+      open: effortPicker.open,
+      selected: effortPicker.selected,
+      query: effortPicker.query,
+      applied: effortPicker.applied,
+      variants: [...effortPicker.variants],
+    },
+    themePicker: {
+      open: themePicker.open,
+      selected: themePicker.selected,
+      query: themePicker.query,
+      previous: themePicker.previous,
+      applied: themePicker.applied,
+      active: state.theme,
+    },
+    permissionPrompt: {
+      open: permissionPrompt.open,
+      rejectMode: permissionPrompt.rejectMode,
+      selected: permissionPrompt.selected,
+      fullscreen: permissionPrompt.fullscreen,
+      reason: permissionPrompt.reason,
+      id: permissionPrompt.permission?.id || "",
+    },
+    questionPrompt: {
+      open: questionPrompt.open,
+      selected: questionPrompt.selected,
+      checked: [...questionPrompt.checked],
+      customText: questionPrompt.customText,
+      id: questionPrompt.question?.id || "",
+    },
+    agentPicker: { open: agentPicker.open, selected: agentPicker.selected, query: agentPicker.query, agent: state.agent },
+    sessionPicker: {
+      open: sessionPicker.open,
+      selected: sessionPicker.selected,
+      query: sessionPicker.query,
+      renameMode: sessionPicker.renameMode,
+      pinned: [...pinnedSessions],
+      sessionID,
+    },
+    mcpModal: { open: mcpModal.open, selected: mcpModal.selected, add: mcpModal.add, addStep: mcpModal.addStep },
+    helpModal: { open: helpModal.open, selected: helpModal.selected, query: helpModal.query },
+    mentionMenu: { open: mentionMenu.open, selected: mentionMenu.selected },
+    shellMode,
+    queuedPrompts: [...queuedPrompts],
+    queuedKinds: [...queuedKinds],
+    leaderPending,
+    sidebarHidden,
+    findBar: { ...findBar, matches: [...findBar.matches] },
+    diffViewer: {
+      open: diffViewer.open,
+      selectedFile: diffViewer.selectedFile,
+      scroll: diffViewer.scroll,
+      mode: diffViewer.mode,
+      showTree: diffViewer.showTree,
+      fullscreen: diffViewer.fullscreen,
+      reviewed: [...diffViewer.reviewed],
+      files: diffViewer.files.length,
+    },
+    thinkingActive: Boolean(state.thinking?.active),
+    scroll: state.scroll,
+    messageMenu: {
+      open: messageMenu.open,
+      kind: messageMenu.kind,
+      index: messageMenu.index,
+      selected: messageMenu.selected,
+      options: [...messageMenu.options],
+    },
+    model: String(state.model ?? ""),
+    activeVariant: String(activeModel.variant ?? ""),
+    overlay: overlayRect ? { ...overlayRect } : null,
+    notice: String(state.notice ?? ""),
+    scroll: Math.trunc(state.scroll) || 0,
+    selection: state.selection ? { ...state.selection } : null,
+    messages: (state.messages || []).map((m) => ({ role: m.role, text: m.text })),
+    submissions: submitLog.map((entry) => ({ ...entry })),
+    turbo: {
+      active: turbo.active,
+      pending: turbo.pending,
+      modalOpen: turboModal.open,
+      admin: adminAccessFor(turbo).level,
+      configEnv: process.env.STEALTHCODE_CONFIG || "",
+      paths: { ...turboPaths },
+      log: turboLog.map((entry) => ({ ...entry })),
+    },
+  }
+}
+
+/**
+ * Reserve the bottom-right status cells for the TURBO tile. The widget tree
+ * renders into the trimmed status rect, so the StealthCode badge moves left by
+ * exactly the button width plus its glow gap. Nothing outside status changes.
+ */
+function turboRenderRegions(regions) {
+  const button = turboButtonRect(regions.status)
+  if (!button) return { ...regions, statusFull: regions.status }
+  return {
+    ...regions,
+    status: { ...regions.status, w: Math.max(1, regions.status.w - button.w - 1) },
+    statusFull: regions.status,
+    turboRect: button,
+  }
+}
+
+/** LIMITLESS tile sits immediately left of TURBO; turbo geometry is untouched. */
+function paintLimitlessTile(grid, regions) {
+  applyLimitlessRegions(regions)
+  return paintLimitlessButton(grid, regions, limitlessLastState)
+}
+
+/** Paint the tile after renderAll, directly over the reserved status cells. */
+function paintTurboButton(grid, regions) {
+  const rect = turboButtonRect(regions.statusFull || regions.status)
+  if (!rect) return null
+  const active = turbo.active
+  const colors = turboButtonColors(active)
+  const theme = resolveTheme(state)
+  const bg = active ? colors.bg : theme.raised
+  grid.withClip(regions.statusFull || regions.status, () => {
+    grid.fillRect(rect.x, rect.y, rect.w, 1, " ", colors.fg, bg, colors.bold)
+    grid.drawText(rect.x, rect.y,
+      turboButtonLabel(active).padEnd(rect.w).slice(0, rect.w), colors.fg, bg, colors.bold)
+    if (active && rect.x > (regions.statusFull?.x ?? 0)) {
+      grid.set(rect.x - 1, rect.y, TURBO_GLOW, TURBO_ON_COLOR, theme.raised, true)
+    }
+  })
+  return rect
+}
+
+/**
+ * Render the current UI (including an open palette or picker) into a detached
+ * grid. Used by tests and by the verification harness to inspect the REAL
+ * painted frame without a terminal.
+ */
+export function renderFrameForTests({ width = 100, height = 24 } = {}) {
+  const base = computeRegions(width, height)
+  if (sidebarHidden) { base.rightPanel = null; base.divider = null }
+  const regions = turboRenderRegions(base)
+  applyLimitlessRegions(regions)
+  const grid = new Grid(width, height)
+  renderAll(widgets, grid, regions, overlayState(state))
+  drawOverlays(grid, regions)
+  const turboRect = paintTurboButton(grid, regions)
+  const limitlessRect = regions.limitlessRect ? { ...regions.limitlessRect } : null
+  return {
+    lines: grid.lines(), regions: base, widgets, grid,
+    overlay: overlayRect ? { ...overlayRect } : null,
+    turboRect: turboRect ? { ...turboRect } : null,
+    limitlessRect: limitlessRect ? { ...limitlessRect } : null,
+  }
+}
+
+/** Feed raw terminal bytes through the real parser and key dispatcher. */
+export function feedInput(chunk) {
+  consumeInput(chunk)
+  return inputSnapshot()
+}
+
+/** Pure helper: no image bytes can ever reach a non-TTY stdout. */
+export function backdropImageWanted(tty, env = process.env) {
+  return Boolean(tty) && nativeBackdropEnabled(env)
+}
+
+/** Diagnostic for tests and logs; never written to stdout. */
+export function backdropInfo() {
+  return { ...IMAGE_SOURCE, wanted: backdropImageWanted(isTTY) }
+}
+
+const NATIVE_BACKDROP = backdropImageWanted(isTTY)
+let backdropImageSent = false
+let backdropImageSize = ""
+if (NATIVE_BACKDROP) state = { ...state, nativeBackdrop: true }
+
+function write(text) {
+  try {
+    fs.writeSync(1, text)
+  } catch {
+    process.stdout.write(text)
+  }
+}
+
+// --- Engine bridge --------------------------------------------------------
+// stdout only. stderr is piped and ignored; defensive node diagnostic filter
+// in case a launcher ever forwards warnings on stdout.
+function api(method, route, body) {
+  const args = ["api", method, route]
+  if (body !== undefined) args.push("-d", JSON.stringify(body))
+  const out = execFileSync(LAUNCHER, args, {
+    encoding: "utf8",
+    timeout: 30000,
+    maxBuffer: 32 * 1024 * 1024,
+    stdio: ["ignore", "pipe", "pipe"],
+    env: { ...process.env, STEALTHCODE_ROOT: STATE },
+  })
+  const clean = String(out ?? "")
+    .split("\n")
+    .filter((line) => !/^\s*\(node:\d+\)/.test(line))
+    .join("\n")
+  // The whole stdout is normally one JSON value. Only fall back to scanning
+  // when noise surrounds it, and take the FIRST balanced top-level value —
+  // the last "{...}" is often a nested field such as "location".
+  try { return JSON.parse(clean) } catch {}
+  const starts = []
+  for (let i = 0; i < clean.length; i += 1) {
+    if (clean[i] === "{" || clean[i] === "[") starts.push(i)
+  }
+  for (let s = 0; s < starts.length; s += 1) {
+    const start = starts[s]
+    const open = clean[start]
+    const close = open === "{" ? "}" : "]"
+    let depth = 0
+    let inString = false
+    let escaped = false
+    for (let i = start; i < clean.length; i += 1) {
+      const c = clean[i]
+      if (inString) {
+        if (escaped) escaped = false
+        else if (c === "\\") escaped = true
+        else if (c === '"') inString = false
+        continue
+      }
+      if (c === '"') { inString = true; continue }
+      if (c === open) depth += 1
+      else if (c === close && --depth === 0) {
+        try { return JSON.parse(clean.slice(start, i + 1)) } catch { break }
+      }
+    }
+  }
+  return null
+}
+
+/**
+ * The launcher truncates large JSON responses when its CLI exits (a 2.5 MB
+ * context payload arrives as ~650 KB). Read that route from the instance's
+ * own private service instead, using the same credentials as the event stream.
+ */
+function apiGetHttp(route) {
+  return new Promise((resolve) => {
+    let service = null
+    for (const candidate of [
+      path.join(STATE, "state/opencode/service.json"),
+      path.join(STATE, "config/opencode/service.json"),
+    ]) {
+      try { service = JSON.parse(fs.readFileSync(candidate, "utf8")); break } catch {}
+    }
+    if (!service) {
+      resolve(null)
+      return
+    }
+    const headers = {}
+    if (service.password) {
+      headers.Authorization = `Basic ${Buffer.from(`opencode:${service.password}`).toString("base64")}`
+    }
+    const request = http.get({
+      host: "127.0.0.1",
+      port: Number(service.port) || 49375,
+      path: route,
+      headers,
+      timeout: 15000,
+    }, (response) => {
+      let body = ""
+      response.setEncoding("utf8")
+      response.on("data", (chunk) => { body += chunk })
+      response.on("end", () => {
+        if (response.statusCode !== 200) {
+          resolve(null)
+          return
+        }
+        try { resolve(JSON.parse(body)) } catch { resolve(null) }
+      })
+    })
+    request.on("timeout", () => request.destroy())
+    request.on("error", () => resolve(null))
+  })
+}
+
+function truncate(value, width) {
+  const s = String(value ?? "")
+  return s.length > width && width > 0 ? `${s.slice(0, width - 1)}…` : s
+}
+
+/** Metadata row shown above an assistant's rendered parts. */
+function assistantMeta(message) {
+  const created = Number.isFinite(message?.time?.created) ? message.time.created : 0
+  const finished = message?.time?.streamed ?? message?.time?.completed ?? created
+  const elapsed = Math.max(0, Number.isFinite(finished) ? finished - created : 0)
+  const output = Number.isFinite(message?.tokens?.output) ? message.tokens.output : 0
+  const rawModel = message?.modelID ?? message?.model
+  const model = typeof rawModel === "string" ? rawModel : (rawModel?.id || state.model)
+  return {
+    agent: state.agent,
+    model,
+    time: created ? new Date(created).toISOString() : "",
+    duration: formatElapsed(elapsed),
+    rate: elapsed > 0 ? `${(output / (elapsed / 1000)).toFixed(1)} tok/s` : "—",
+  }
+}
+
+/**
+ * Keep the persistent composer strip's token rate live. Derived from the most
+ * recent assistant turn's output tokens divided by its elapsed wall time.
+ */
+function refreshTokenRate(messages) {
+  const assistants = (Array.isArray(messages) ? messages : [])
+    .filter((m) => (m?.role || m?.type) === "assistant")
+  const last = assistants.at(-1)
+  let rate = "— tok/s"
+  if (last) {
+    const meta = assistantMeta(last)
+    if (meta.rate && meta.rate !== "—") {
+      rate = meta.rate.includes("tok/s") ? meta.rate : `${meta.rate} tok/s`
+    }
+  }
+  state = { ...state, rate }
+  return rate
+}
+
+/**
+ * Normalize one engine part into a renderable block. The engine stores tool
+ * output inside `state.content`; parts.js reads top-level `content`, so lift
+ * it before normalizing. Nothing is mutated.
+ */
+function normalizeMessagePart(part, message) {
+  if (!part || typeof part !== "object") return null
+  const source = { ...part }
+  if (!source.content && Array.isArray(source.state?.content)) source.content = source.state.content
+  if (source.output === undefined && source.state?.output !== undefined) source.output = source.state.output
+  return normalizeParts([source], assistantMeta(message))[0] || null
+}
+
+/** Replace one block in place by its part key, preserving transcript scroll. */
+function replaceBlock(current, key, block) {
+  const blocks = (Array.isArray(current.blocks) ? current.blocks : [])
+    .map((item) => (partKey(item) === key ? { ...block } : item))
+  return { ...current, blocks }
+}
+
+/**
+ * Engine token usage is always per-turn or per-context-entry, never a context
+ * gauge: the `tokens` object on /api/session is cumulative for the whole
+ * session. These helpers only consume context-payload or message usage.
+ */
+export function compactToken(value) {
+  if (value === null || value === undefined || value === "") return "—"
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0) return "—"
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
+  if (n >= 1000) return `${(n / 1000).toFixed(1)}K`
+  return String(Math.trunc(n))
+}
+
+export function contextPercent(tokens, windowSize = CONTEXT_WINDOW_FALLBACK) {
+  const n = Number(tokens)
+  const window = Number(windowSize)
+  if (!Number.isFinite(n) || !Number.isFinite(window) || window <= 0) return 0
+  return Math.min(100, Math.max(0, Math.round((n / window) * 100)))
+}
+
+/** Collapse one usage object into a token count, or null when none is present. */
+export function tokenTotal(usage) {
+  if (!usage || typeof usage !== "object") return null
+  if (Number.isFinite(usage.total)) return Math.max(0, Math.round(usage.total))
+  let total = 0
+  let found = false
+  for (const key of ["input", "output", "reasoning", "inputTokens", "outputTokens", "promptTokens", "completionTokens"]) {
+    const value = Number(usage[key])
+    if (Number.isFinite(value) && value >= 0) {
+      total += value
+      found = true
+    }
+  }
+  const cache = usage.cache
+  if (cache && typeof cache === "object") {
+    for (const key of ["read", "write"]) {
+      const value = Number(cache[key])
+      if (Number.isFinite(value) && value >= 0) {
+        total += value
+        found = true
+      }
+    }
+  }
+  return found ? Math.max(0, Math.round(total)) : null
+}
+
+/**
+ * Current context usage from GET /api/session/{id}/context. The newest entry
+ * with an explicit numeric token field wins; if none exists, the compaction
+ * summary's `recent` text is converted at ~4 characters per token.
+ */
+export function contextTokensFromEntries(data) {
+  if (!Array.isArray(data)) return null
+  for (let i = data.length - 1; i >= 0; i -= 1) {
+    const entry = data[i]
+    const candidates = [entry?.tokens, entry?.usage, entry?.metadata?.tokens, entry?.metadata?.usage]
+    for (const candidate of candidates) {
+      const count = tokenTotal(candidate)
+      if (count !== null) return count
+    }
+  }
+  let chars = 0
+  let found = false
+  for (const entry of data) {
+    const recent = entry?.metadata?.recent
+    if (typeof recent === "string") {
+      chars += recent.length
+      found = true
+    }
+  }
+  return found ? Math.max(0, Math.round(chars / 4)) : null
+}
+
+/** Fallback: the last assistant turn's per-turn usage, never session totals. */
+export function assistantTokensFromMessages(messages) {
+  if (!Array.isArray(messages)) return null
+  for (let i = messages.length - 1; i >= 0; i -= 1) {
+    const message = messages[i]
+    if ((message?.role || message?.type) !== "assistant") continue
+    const count = tokenTotal(message?.tokens)
+    if (count !== null) return count
+  }
+  return null
+}
+
+/** Real model limit from /api/model, falling back to 200000 when unknown. */
+export function contextWindowFor(model, models) {
+  const id = typeof model === "string" ? model : (model?.modelID || model?.id || model?.model?.id || "")
+  if (!id) return CONTEXT_WINDOW_FALLBACK
+  const providerID = typeof model === "object"
+    ? (model?.providerID || model?.model?.providerID || "")
+    : ""
+  const list = Array.isArray(models) ? models : []
+  const match = list.find((entry) => entry?.id === id
+    && (!providerID || !entry.providerID || entry.providerID === providerID))
+    || list.find((entry) => entry?.id === id)
+  const limit = Number(match?.limit?.context)
+  return Number.isFinite(limit) && limit > 0 ? Math.round(limit) : CONTEXT_WINDOW_FALLBACK
+}
+
+/**
+ * Build the meter from a context payload. Cumulative session tokens are not
+ * read at all. `label` is "—" when no per-turn or context usage is available.
+ */
+export function buildContext({ session, contextData, messages, models } = {}) {
+  const fromContext = contextTokensFromEntries(contextData)
+  const tokens = fromContext ?? assistantTokensFromMessages(messages)
+  const model = session?.model
+    || messages?.at(-1)?.model
+    || messages?.at(-1)?.modelID
+    || ""
+  const window = contextWindowFor(model, models)
+  if (tokens === null) {
+    return { tokens: null, percent: 0, window, label: "—", source: "unavailable" }
+  }
+  return {
+    tokens,
+    percent: contextPercent(tokens, window),
+    window,
+    label: compactToken(tokens),
+    source: fromContext !== null ? "context" : "message",
+  }
+}
+
+/** Query the model catalogue once and remember each model's context limit. */
+export function loadModelLimits() {
+  try {
+    const models = api("GET", "/api/model")?.data
+    modelLimits = Array.isArray(models) ? models : []
+  } catch {
+    modelLimits = []
+  }
+  return modelLimits
+}
+
+/** Reduce a GET /api/model payload to the fields the picker needs. */
+function normalizeModels(data) {
+  return (Array.isArray(data) ? data : []).map((entry) => ({
+    id: String(entry?.id ?? entry?.modelID ?? ""),
+    providerID: String(entry?.providerID ?? "opencode"),
+    name: String(entry?.name ?? entry?.id ?? ""),
+    context: Number(entry?.limit?.context) || 0,
+    variants: (Array.isArray(entry?.variants) ? entry.variants : [])
+      .map((variant) => String(variant?.id ?? variant?.settings?.reasoningEffort ?? ""))
+      .filter(Boolean),
+  })).filter((entry) => entry.id)
+}
+
+/** Real catalogue from GET /api/model, reused from the boot-time fetch. */
+function loadModelCatalog() {
+  const data = injectedModels || (modelLimits.length ? modelLimits : loadModelLimits())
+  modelCatalog = normalizeModels(data)
+  return modelCatalog
+}
+
+/** GET /api/session/{id}/context, preferring the untruncated HTTP response. */
+async function fetchContextData(id) {
+  const route = `/api/session/${encodeURIComponent(id)}/context`
+  const response = await apiGetHttp(route)
+  if (Array.isArray(response?.data)) return response.data
+  try {
+    const fallback = api("GET", route)
+    return Array.isArray(fallback?.data) ? fallback.data : null
+  } catch {
+    return null
+  }
+}
+
+/** Live probe used by the verification harness; no side effects on UI state. */
+export async function probeContext(id, session) {
+  const contextData = await fetchContextData(id)
+  let messages = []
+  try {
+    const response = api("GET", `/api/session/${id}/message`)
+    messages = Array.isArray(response?.data) ? response.data : []
+  } catch { messages = [] }
+  if (!modelLimits.length) loadModelLimits()
+  return buildContext({ session, contextData, messages, models: modelLimits })
+}
+
+/** Apply a context payload to the shared state; missing usage becomes 0/0%. */
+function applyContext(context) {
+  state = setContext(state, { tokens: context.tokens ?? 0, percent: context.percent })
+  return context
+}
+
+async function refreshContext(id, session, messages, repaint = false) {
+  const contextData = await fetchContextData(id)
+  const context = applyContext(buildContext({ session, contextData, messages, models: modelLimits }))
+  if (repaint && !TEST_MODE) frame()
+  return context
+}
+
+function formatElapsed(ms) {
+  const total = Math.max(0, Math.trunc(ms / 1000))
+  return `${Math.trunc(total / 60)}m ${String(total % 60).padStart(2, "0")}s`
+}
+
+function staticMcpRows() {
+  const candidates = [
+    path.join(STATE, "config/opencode/opencode.json"),
+    path.join(configRoot(), "opencode", "opencode.json"),
+  ]
+  for (const file of candidates) {
+    try {
+      const cfg = JSON.parse(fs.readFileSync(file, "utf8"))
+      const names = Object.keys(cfg?.mcp?.servers || {})
+      if (names.length) return names.map((name) => ({ name, status: "connected" }))
+    } catch { /* next candidate */ }
+  }
+  return []
+}
+
+function mcpRows(data) {
+  if (!Array.isArray(data) || !data.length) return staticMcpRows()
+  return data.map((row) => {
+    const raw = row?.status && typeof row.status === "object" ? row.status.status : row?.status
+    return {
+      name: String(row?.name ?? ""),
+      status: raw === "failed" || raw === "error" ? "error" : "connected",
+    }
+  })
+}
+
+function loadMcp() {
+  let rows
+  try {
+    rows = mcpRows(api("GET", "/api/mcp")?.data)
+  } catch {
+    rows = staticMcpRows()
+  }
+  state = setMCP(state, rows)
+}
+
+function seedMessages(id) {
+  let messages = []
+  try {
+    const response = api("GET", `/api/session/${id}/message`)
+    messages = Array.isArray(response?.data) ? response.data : []
+  } catch {
+    return []
+  }
+  refreshTokenRate(messages)
+  const seeded = buildSeedEntries(messages, {
+    limit: TRANSCRIPT_LIMIT,
+    normalizePart: normalizeMessagePart,
+    metaFor: (message) => (messageRole(message) === "user"
+      ? { agent: state.agent, model: state.model }
+      : assistantMeta(message)),
+  })
+  state = setMessages(state, seeded.entries)
+  liveParts = new Map(seeded.blocks.map((block) => [partKey(block), block]))
+  state = setBlocks(state, id, [])
+  state = setTranscriptScroll(state, 0)
+  knownAssistants = messages.filter((m) => {
+    const role = m?.role || m?.type
+    return role === "assistant" && Array.isArray(m?.content) && m.content.length > 0
+  }).length
+  return messages
+}
+
+function ensureSession() {
+  if (sessionID) return
+  if (inputTestMode || TEST_MODE) return
+  try {
+    const response = promptTransport("POST", "/api/session", {})
+    sessionID = response?.data?.id || ""
+    if (!sessionID) logGui(`ensureSession: no id in response ${JSON.stringify(response).slice(0, 300)}`)
+  } catch (error) {
+    sessionID = ""
+    logGui(`ensureSession FAILED: ${error?.stack || error?.message || error}`)
+  }
+  if (sessionID) {
+    state = setTabs(state, [...state.tabs, { name: "new session", id: sessionID }])
+    sessionIDs = [...sessionIDs, sessionID]
+    state = selectTab(state, state.tabs.length - 1)
+  }
+  state = setNotice(state, sessionID
+    ? `engine session ${sessionID.slice(0, 18)}`
+    : "engine unavailable — prompts will not send")
+}
+
+/** Adopt the active session's model identity and reasoning-effort variant. */
+function setActiveModelFromSession(session) {
+  const raw = session?.model
+  activeModel = {
+    id: typeof raw === "string" ? String(raw) : String(raw?.id || raw?.modelID || ""),
+    providerID: typeof raw === "object" ? String(raw?.providerID || "opencode") : "opencode",
+    variant: typeof raw === "object" ? String(raw?.variant ?? "") : "",
+  }
+  if (activeModel.id) {
+    state = setModel(state, `${activeModel.id}${activeModel.variant ? ` · ${activeModel.variant}` : ""}`)
+  }
+  return activeModel
+}
+
+/**
+ * Apply the boot default to a session that carries no reasoning variant. The
+ * engine route is POST /api/session/{id}/model; the same body drives the model
+ * strip so the strip and the next request agree.
+ */
+function ensureDefaultEffort(session) {
+  const raw = session?.model ?? activeModel
+  let providerID = typeof raw === "object" && raw !== null
+    ? String(raw?.providerID || "opencode") : "opencode"
+  let id = typeof raw === "string" ? String(raw) : String(raw?.id || raw?.modelID || "")
+  if (id.includes("/")) {
+    const [prefix, rest] = id.split("/", 2)
+    if (rest) { if (!providerID || providerID === "opencode") providerID = prefix; id = rest }
+  }
+  const existing = typeof raw === "object" && raw !== null ? String(raw?.variant ?? "") : ""
+  if (existing || !id) return false
+  const body = { model: { id, providerID, variant: DEFAULT_EFFORT } }
+  try {
+    if (sessionID) promptTransport("POST", `/api/session/${sessionID}/model`, body)
+  } catch { /* engine down — the strip still reflects the local default */ }
+  activeModel = { ...activeModel, ...body.model }
+  state = setModel(state, `${id} · ${DEFAULT_EFFORT}`)
+  state = setNotice(state, `default effort → ${DEFAULT_EFFORT}`)
+  return true
+}
+
+/** Read the repo's configured model when the engine publishes no session. */
+function configuredModel() {
+  try {
+    const cfg = JSON.parse(fs.readFileSync(turboPaths.source, "utf8"))
+    const value = String(cfg?.model || "")
+    const [providerID, id] = value.split("/")
+    if (id) return { id, providerID }
+  } catch { /* fall through to the pinned default */ }
+  return { id: "hy4-flash-free", providerID: "opencode" }
+}
+
+// --- Turbo driver ----------------------------------------------------------
+
+function loadTurboState() {
+  try {
+    const saved = JSON.parse(fs.readFileSync(turboPaths.state, "utf8"))
+    turbo = { active: saved?.active === true, pending: false }
+  } catch {
+    turbo = initialTurboState()
+  }
+}
+
+function saveTurboState() {
+  turboLog.push({ action: "persist", path: turboPaths.state, active: turbo.active })
+  if (inputTestMode || TEST_MODE) return
+  try {
+    fs.mkdirSync(path.dirname(turboPaths.state), { recursive: true })
+    fs.writeFileSync(turboPaths.state, `${JSON.stringify({
+      active: turbo.active, pending: false, updated: new Date().toISOString(),
+    }, null, 2)}\n`)
+  } catch { /* state file is best-effort; the live toggle still works */ }
+}
+
+function openTurboDisclaimer() {
+  closeAllModals()
+  turbo = toggleTurbo(turbo)
+  turboModal = { open: true, selected: 0 }
+  state = setNotice(state, "turbo mode requires explicit confirmation — yes or no")
+  frame()
+}
+
+function cancelTurbo() {
+  turbo = confirmTurbo(turbo, false)
+  turboModal.open = false
+  turboModal.selected = 0
+  state = setNotice(state, "turbo cancelled")
+  frame()
+}
+
+function activateTurbo() {
+  let removed = null
+  try {
+    const raw = fs.readFileSync(turboPaths.source, "utf8")
+    const slim = slimConfig(JSON.parse(raw))
+    removed = slim._turbo
+    turboLog.push({ action: "slim", path: turboPaths.config, removed: { ...removed } })
+    if (!inputTestMode && !TEST_MODE) {
+      fs.mkdirSync(path.dirname(turboPaths.config), { recursive: true })
+      fs.writeFileSync(turboPaths.config, `${JSON.stringify(slim, null, 2)}\n`)
+    }
+    if (!turboPreviousConfig) turboPreviousConfig = process.env.STEALTHCODE_CONFIG || ""
+    process.env.STEALTHCODE_CONFIG = turboPaths.config
+  } catch (error) {
+    state = setNotice(state, `turbo config failed: ${String(error?.message || "unknown").slice(0, 60)}`)
+    turbo = confirmTurbo(turbo, false)
+    turboModal.open = false
+    frame()
+    return
+  }
+  turbo = confirmTurbo(turbo, true)
+  turboModal.open = false
+  turboModal.selected = 0
+  saveTurboState()
+  const summary = removed
+    ? `plugins -${removed.plugins} · mcp -${removed.mcpServers} · commands -${removed.commands} · agents -${removed.agents}`
+    : ""
+  notify(`TURBO ON — slim config, reduced admin access${summary ? ` · ${summary}` : ""}`, "warning")
+  frame()
+}
+
+function deactivateTurbo() {
+  if (turboPreviousConfig) process.env.STEALTHCODE_CONFIG = turboPreviousConfig
+  else delete process.env.STEALTHCODE_CONFIG
+  turboPreviousConfig = ""
+  turbo = toggleTurbo(turbo)
+  turboModal.open = false
+  turboModal.selected = 0
+  saveTurboState()
+  notify("TURBO OFF — full admin access", "success")
+  frame()
+}
+
+function handleTurboClick() {
+  if (turbo.pending) { cancelTurbo(); return }
+  if (turbo.active) { deactivateTurbo(); return }
+  openTurboDisclaimer()
+}
+
+function handleTurboChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { cancelTurbo(); return true }
+  if (ch === "y" || ch === "Y") { activateTurbo(); return true }
+  if (ch === "n" || ch === "N") { cancelTurbo(); return true }
+  if (ch === "\r" || ch === "\n") {
+    if (turboModal.selected === 0) activateTurbo()
+    else cancelTurbo()
+    return true
+  }
+  return false
+}
+
+function loadPinnedSessions() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(PINNED_FILE, "utf8"))
+    if (Array.isArray(raw)) pinnedSessions = new Set(raw.filter(Boolean).map(String))
+  } catch { /* no pinned file yet */ }
+}
+
+function savePinnedSessions() {
+  if (inputTestMode) return
+  try {
+    fs.mkdirSync(path.dirname(PINNED_FILE), { recursive: true })
+    fs.writeFileSync(PINNED_FILE, JSON.stringify([...pinnedSessions], null, 2) + "\n", "utf8")
+  } catch {}
+}
+
+function updateTabHover(mx, my) {
+  const rect = widgets.tabBar?.rect
+  const slot = rect && my === rect.y
+    ? (widgets.tabBar.slots || []).find((s) => mx >= rect.x + s.x && mx < rect.x + s.x + s.w)
+    : null
+  if (!slot) {
+    if (hoverTab.index !== -1) {
+      hoverTab = { index: -1, since: 0, offset: 0 }
+      if (hoverTimer) { clearInterval(hoverTimer); hoverTimer = null }
+      state = { ...state, hoverTab: null }
+      frame()
+    }
+    return
+  }
+  if (slot.index !== hoverTab.index) {
+    hoverTab = { index: slot.index, since: Date.now(), offset: 0 }
+    state = { ...state, hoverTab: { index: slot.index, offset: 0 } }
+    if (!inputTestMode && !hoverTimer) {
+      hoverTimer = setInterval(() => {
+        if (hoverTab.index < 0) { clearInterval(hoverTimer); hoverTimer = null; return }
+        if (Date.now() - hoverTab.since >= HOVER_DELAY_MS) {
+          hoverTab.offset += 1
+          state = { ...state, hoverTab: { index: hoverTab.index, offset: hoverTab.offset } }
+          frame()
+        }
+      }, 180)
+    }
+  }
+}
+
+async function boot() {
+  loadTurboState()
+  loadModelLimits()
+  loadPinnedSessions()
+  startNotificationTimer()
+  let effortApplied = false
+  try {
+    const response = api("GET", "/api/session")
+    sessions = Array.isArray(response?.data) ? response.data : []
+  } catch (error) {
+    sessions = []
+    logGui(`boot GET /api/session FAILED: ${error?.stack || error?.message || error}`)
+  }
+  for (const pid of pinnedSessions) {
+    if (!sessions.some((s) => s?.id === pid)) {
+      try {
+        const res = api("GET", `/api/session/${pid}`)
+        if (res?.data?.id) sessions.push(res.data)
+      } catch {}
+    }
+  }
+  sessions.sort((a, b) => {
+    const ap = pinnedSessions.has(a?.id) ? 1 : 0
+    const bp = pinnedSessions.has(b?.id) ? 1 : 0
+    if (ap !== bp) return bp - ap
+    return (Number(b?.time?.updated) || 0) - (Number(a?.time?.updated) || 0)
+  })
+  const usable = sessions.filter((entry) => entry && (entry.title || entry.id)).slice(0, MAX_TABS)
+  const forced = process.env.STEALTHCODE_SESSION || ""
+  const active = (forced && usable.find((entry) => entry.id === forced)) || usable[0] || null
+  state = setTabs(state, usable.map((entry) => ({
+    name: String(entry.title || entry.id),
+    id: entry.id,
+    pinned: pinnedSessions.has(entry.id),
+  })))
+  sessionIDs = usable.map((entry) => entry.id)
+  if (active) {
+    const index = sessionIDs.indexOf(active.id)
+    state = selectTab(state, Math.max(0, index))
+    sessionID = active.id
+    setActiveModelFromSession(active)
+    state = setPanelTitle(state, `${active.title || "session"} review`)
+    const messages = seedMessages(sessionID)
+    effortApplied = ensureDefaultEffort(active)
+    if (!effortApplied) state = setNotice(state, `engine session ${sessionID.slice(0, 18)}`)
+    await refreshContext(sessionID, active, messages, true)
+  }
+  // A forced/stale STEALTHCODE_SESSION that is not in the session list must
+  // not block creation of a fresh engine session.
+  if (!active) sessionID = ""
+  ensureSession()
+  if (!sessionID) armAttachRetry()
+  if (!effortApplied && sessionID) {
+    const fallback = configuredModel()
+    ensureDefaultEffort({
+      model: {
+        id: activeModel.id || fallback.id,
+        providerID: activeModel.providerID || fallback.providerID,
+        variant: "",
+      },
+    })
+  }
+  loadMcp()
+  // Boot paints the image; subsequent paints happen on size changes (SIGWINCH).
+  const { width, height } = dimensions()
+  paintBackdropImage(computeRegions(width, height), `${width}x${height}`)
+  // The async context fetch resolves after the module's first frame. Repaint
+  // once so the boot-time default-effort notice actually reaches the screen.
+  frame()
+}
+
+function switchTab(index) {
+  if (!state.tabs.length) return
+  const next = Math.max(0, Math.min(state.tabs.length - 1, index))
+  if (next === state.activeTab) return
+  detachSessionRuntime()
+  state = selectTab(state, next)
+  sessionID = sessionIDs[next] || sessionID
+  const session = sessions.find((entry) => entry.id === sessionID)
+  let effortNotice = ""
+  if (session) {
+    state = setPanelTitle(state, `${session.title || "session"} review`)
+    setActiveModelFromSession(session)
+    if (ensureDefaultEffort(session)) effortNotice = `default effort → ${DEFAULT_EFFORT}`
+  }
+  const messages = seedMessages(sessionID)
+  if (session) void refreshContext(sessionID, session, messages, true)
+  if (!inputTestMode && sessionID) startEventStream()
+  state = setNotice(state, effortNotice || (sessionID ? `engine session ${sessionID.slice(0, 18)}` : "no session"))
+}
+
+/** Close a session tab only. The engine session stays resumable by ID. */
+function closeTab(index) {
+  const tabs = Array.isArray(state.tabs) ? state.tabs : []
+  if (!tabs.length || index < 0 || index >= tabs.length) return
+  const removed = tabs[index]
+  detachSessionRuntime()
+  const nextTabs = tabs.filter((_, i) => i !== index)
+  const nextIDs = sessionIDs.filter((_, i) => i !== index)
+  sessions = sessions.filter((entry) => entry?.id !== removed?.id)
+  let next = state.activeTab
+  if (next > index) next -= 1
+  next = Math.max(0, Math.min(next, nextTabs.length - 1))
+  state = setTabs(state, nextTabs)
+  sessionIDs = nextIDs
+  if (!nextTabs.length) {
+    sessionID = ""
+    state = selectTab(state, 0)
+    state = setMessages(state, [])
+    state = setBlocks(state, "", [])
+    liveParts = new Map()
+    stopEventStream()
+    ensureSession()
+    state = setNotice(state, `closed ${removed?.name || "session"} — new session opened`)
+    return
+  }
+  state = selectTab(state, next)
+  sessionID = sessionIDs[next] || ""
+  const session = sessions.find((entry) => entry.id === sessionID)
+  if (session) {
+    state = setPanelTitle(state, `${session.title || "session"} review`)
+    setActiveModelFromSession(session)
+  }
+  seedMessages(sessionID)
+  if (!inputTestMode && sessionID) startEventStream()
+  notify(`closed ${removed?.name || "session"} — session kept`, "info")
+}
+
+function newSession() {
+  detachSessionRuntime()
+  let id = ""
+  try {
+    id = promptTransport("POST", "/api/session", {})?.data?.id || ""
+  } catch { /* engine down */ }
+  if (!id) {
+    state = setNotice(state, "new session failed — engine unavailable")
+    return
+  }
+  sessionID = id
+  state = setTabs(state, [...state.tabs, { name: "new session", id }])
+  sessionIDs = [...sessionIDs, id]
+  state = selectTab(state, state.tabs.length - 1)
+  state = setMessages(state, [])
+  state = setBlocks(state, id, [])
+  state = setContext(state, { tokens: null, percent: 0 })
+  liveParts = new Map()
+  knownAssistants = 0
+  state = setNotice(state, `engine session ${id.slice(0, 18)}`)
+  const fallback = configuredModel()
+  ensureDefaultEffort({
+    model: {
+      id: activeModel.id || fallback.id,
+      providerID: activeModel.providerID || fallback.providerID,
+      variant: "",
+    },
+  })
+}
+
+function syncQueuedState() {
+  state = { ...state, queued: [...queuedPrompts], queuedKinds: [...queuedKinds] }
+}
+
+function resetHistoryNavigation() {
+  historyIndex = -1
+  historyDraft = ""
+}
+
+/** Queue a prompt without interrupting the running turn. `ask` is a question. */
+function queueFollowUp(text, kind = "prompt") {
+  const value = String(text ?? "").trim()
+  if (!value) return
+  queuedPrompts.push(value)
+  queuedKinds.push(kind === "ask" ? "ask" : "prompt")
+  syncQueuedState()
+  const label = kind === "ask" ? "question" : "prompt"
+  notify(`queued ${label} (#${queuedPrompts.length}) — no interrupt`, kind === "ask" ? "spicy" : "info")
+}
+
+function stopThinking() {
+  if (thinkTimer) clearInterval(thinkTimer)
+  if (replyTimer) clearInterval(replyTimer)
+  thinkTimer = null
+  replyTimer = null
+  state = setThinking(state, false)
+  if (queuedPrompts.length && !inputTestMode) {
+    const next = queuedPrompts.shift()
+    queuedKinds.shift()
+    syncQueuedState()
+    if (next) submit(next)
+  }
+}
+
+/**
+ * Detach every runtime artifact of the current session before the GUI switches
+ * away. The queued prompts belong to that session, so they are dropped rather
+ * than silently replayed into the next one.
+ */
+function detachSessionRuntime() {
+  if (thinkTimer) clearInterval(thinkTimer)
+  if (replyTimer) clearInterval(replyTimer)
+  thinkTimer = null
+  replyTimer = null
+  thinkingStart = 0
+  state = setThinking(state, false)
+  queuedPrompts = []
+  queuedKinds = []
+  syncQueuedState()
+  stopEventStream()
+  eventStreamSession = ""
+  liveParts = new Map()
+  pendingUserSources.clear()
+  state = setBlocks(state, sessionID, [])
+  knownAssistants = 0
+  permissionPrompt = createPermissionState()
+  questionPrompt = createPermissionState()
+  turboModal.open = false
+}
+
+/** Clear the copy notice after its short lifetime (also callable by tests). */
+export function expireCopyNotice() {
+  if (copyTimer) {
+    clearTimeout(copyTimer)
+    copyTimer = null
+  }
+  if (String(state.notice ?? "") === NOTICE_TEXT) state = setNotice(state, "")
+  if (!inputTestMode && !TEST_MODE) frame()
+}
+
+/** Copy the selected message/block and raise a top-of-transcript notice. */
+function copySelection() {
+  const text = selectionText(state)
+  if (!text) {
+    state = setNotice(state, "select a message first")
+    frame()
+    return
+  }
+  copyToClipboard(text)
+  state = setNotice(state, NOTICE_TEXT)
+  if (copyTimer) clearTimeout(copyTimer)
+  if (!inputTestMode && !TEST_MODE) copyTimer = setTimeout(expireCopyNotice, COPY_NOTICE_MS)
+  frame()
+}
+
+function pollReply() {
+  if (!sessionID) return
+  const pollSession = sessionID
+  try {
+    const response = api("GET", `/api/session/${pollSession}/message`)
+    if (sessionID !== pollSession) return
+    const messages = Array.isArray(response?.data) ? response.data : []
+    const assistants = messages.filter((m) => (m?.role || m?.type) === "assistant")
+    const last = assistants.at(-1)
+    const model = last?.modelID || last?.model?.id || last?.model
+    if (typeof model === "string") {
+      activeModel = { ...activeModel, id: model }
+      state = setModel(state, `${model}${activeModel.variant ? ` · ${activeModel.variant}` : ""}`)
+    }
+    const session = sessions.find((entry) => entry.id === pollSession) || { model }
+    void refreshContext(pollSession, session, messages, true)
+    refreshTokenRate(messages)
+
+    // Rebuild the ordered part stream. New parts are appended; changed parts
+    // (tool running -> completed, fresh output) replace their card in place.
+    let changed = false
+    // Same window as seeding: older history is already rendered, and pulling
+    // it back here would append stale parts below the live reply.
+    for (const message of messages.slice(-TRANSCRIPT_LIMIT)) {
+      const role = messageRole(message)
+      // Dedupe is scoped to one message. Identical text in two turns is two
+      // real messages; a global set erased the second one.
+      const seen = new Set()
+      for (const part of messageContentParts(message)) {
+        const block = normalizeMessagePart(part, message)
+        if (!block) continue
+        if (role === "user") {
+          // Prompts that arrive out-of-band must appear as their own bubble,
+          // never as assistant prose and never silently dropped.
+          const text = messageText(message).trim()
+          const hasPending = (candidate) => {
+            for (const [source, pending] of pendingUserSources) {
+              if (pending === candidate) { pendingUserSources.delete(source); return true }
+            }
+            return false
+          }
+          if (text && !hasUserMessage(state, message, { hasPending })) {
+            state = appendMessage(state, {
+              role: "user",
+              text,
+              sourceID: messageSourceID(message),
+              meta: { agent: state.agent, model: state.model },
+            })
+            changed = true
+          }
+          continue
+        }
+        const key = partKey(block)
+        if (seen.has(key)) continue
+        seen.add(key)
+        const prior = liveParts.get(key)
+        if (!prior) {
+          liveParts.set(key, block)
+          state = appendBlock(state, block)
+          changed = true
+        } else if (JSON.stringify(prior) !== JSON.stringify(block)) {
+          liveParts.set(key, block)
+          state = replaceBlock(state, key, block)
+          changed = true
+        }
+      }
+    }
+
+    const withParts = assistants.filter((m) => Array.isArray(m?.content) && m.content.length > 0)
+    const latestAssistant = assistants[assistants.length - 1]
+    const completed = Boolean(latestAssistant?.time?.completed || latestAssistant?.finish)
+    if (withParts.length > knownAssistants || (state.thinking?.active && completed)) {
+      knownAssistants = Math.max(knownAssistants, withParts.length)
+      stopThinking()
+      changed = true
+    }
+    if (changed) frame()
+  } catch { /* transient; keep polling */ }
+}
+
+let eventStream = null
+let eventStreamSession = ""
+let attachTimer = null
+/** Keep re-attaching at boot until the engine accepts a session. */
+function armAttachRetry() {
+  if (attachTimer || inputTestMode) return
+  attachTimer = setInterval(() => {
+    if (sessionID) {
+      clearInterval(attachTimer); attachTimer = null
+      return
+    }
+    ensureSession()
+    if (sessionID) {
+      clearInterval(attachTimer); attachTimer = null
+      seedMessages(sessionID)
+      startEventStream()
+      frame()
+    }
+  }, 2000)
+  attachTimer.unref?.()
+}
+function startEventStream() {
+  if (eventStream && eventStreamSession === sessionID) return
+  stopEventStream()
+  eventStreamSession = sessionID
+  try {
+    // Prefer the managed service descriptor; the config-root copy is a legacy
+    // fallback and can point at a different instance on some setups.
+    let service = null
+    for (const candidate of [
+      path.join(STATE, "state/opencode/service.json"),
+      path.join(STATE, "config/opencode/service.json"),
+    ]) {
+      try { service = JSON.parse(fs.readFileSync(candidate, "utf8")); break } catch {}
+    }
+    if (!service) return
+    const port = service.port || Number(String(service.url || "").split(":").pop()) || 49375
+    // Let stream.js resolve credentials on every reconnect attempt; pinning
+    // them here made a stale password unrecoverable.
+    eventStream = openEventStream({
+      baseUrl: `http://127.0.0.1:${port}`,
+      sessionID,
+      directory: process.cwd(),
+      onEvent: (event) => {
+        let normalized
+        try { normalized = classifyEvent(event) } catch { return }
+        // A late event from the previous tab must never mutate the new session.
+        if (normalized.sessionID && sessionID && normalized.sessionID !== sessionID) return
+        if (normalized.kind === "other") return
+        if (normalized.error) {
+          const err = normalized.error
+          const detail = [err.type, err.message].filter(Boolean).join(" — ").slice(0, 180)
+          const hint = err.type === "provider.free-limit"
+            ? " (this session's history is rejected by the free-tier policy — start a new session)"
+            : ""
+          state = setNotice(state, `provider error: ${detail || "unknown"}${hint}`)
+          frame()
+        }
+        if (normalized.kind === "error") {
+          state = applyStreamEvent(state, normalized)
+          frame()
+          return
+        }
+        if (normalized.kind === "status" && normalized.status === "retry") {
+          state = setNotice(state, `retrying${normalized.retryAfterMs ? ` in ${Math.round(normalized.retryAfterMs / 1000)}s` : ""}`)
+          frame()
+        }
+        if (normalized.kind === "permission-asked") {
+          permissionPrompt = createPermissionState(normalized.permission)
+          const mode = String(state.permissionMode || "ask")
+          if (mode === "auto" || mode === "always") {
+            const response = mode === "always" ? "always" : "once"
+            notify(`permission ${mode}: ${permissionPrompt.permission.title}`, "warning")
+            permissionPrompt = createPermissionState()
+            replyPermission(response)
+            return
+          }
+          if (mode === "reject") {
+            notify(`permission rejected: ${permissionPrompt.permission.title}`, "error")
+            permissionPrompt = createPermissionState()
+            replyPermission("reject")
+            return
+          }
+          notify(`permission required: ${permissionPrompt.permission.title}`, "warning")
+          return
+        }
+        if (normalized.kind === "permission-replied") {
+          if (permissionPrompt.permission?.id === normalized.permissionID) {
+            permissionPrompt = createPermissionState()
+          }
+          frame()
+          return
+        }
+        if (normalized.kind === "question-asked") {
+          questionPrompt = createQuestionState(normalized.question)
+          notify(`model question: ${questionPrompt.question.header}`, "spicy", 9000)
+          return
+        }
+        if (normalized.kind === "question-replied") {
+          if (questionPrompt.question?.id === normalized.questionID) {
+            questionPrompt = createQuestionState()
+          }
+          frame()
+          return
+        }
+        const next = applyStreamEvent(state, normalized)
+        if (next === state) return
+        state = next
+        // SSE and pollReply share one block list; keep their identity maps in
+        // sync so a poll tick never duplicates a streaming block.
+        if (Array.isArray(state.blocks)) liveParts = new Map(state.blocks.map((b) => [partKey(b), b]))
+        const hasRunningTool = (state.blocks || []).some((b) => b?.kind === "tool" && b.status === "running")
+        if (!inputTestMode && hasRunningTool && !thinkTimer) {
+          thinkingStart = Date.now()
+          thinkTimer = setInterval(() => {
+            if (state.thinking?.active) {
+              state = setThinking(state, { active: true, startedAt: thinkingStart, elapsedMs: Date.now() - thinkingStart })
+            }
+            frame()
+          }, 100)
+        }
+        if (state.thinking && state.thinking.active === false && !hasRunningTool) stopThinking()
+        frame()
+      },
+      onError: (error) => {
+        if (inputTestMode) return
+        const msg = String(error?.message || error || "stream error").slice(0, 100)
+        notify(`event stream: ${msg} — retrying`, "warning")
+      },
+    })
+  } catch (error) {
+    if (!inputTestMode) {
+      state = setNotice(state, `event stream unavailable: ${String(error?.message || error).slice(0, 100)}`)
+      frame()
+    }
+  }
+}
+function stopEventStream() {
+  if (!eventStream) return
+  try { eventStream.close() } catch {}
+  eventStream = null
+  eventStreamSession = ""
+}
+
+function submit(text) {
+  const prompt = String(text ?? "")
+  if (!prompt.trim()) return
+  if (handleSessionSlashSubmit(prompt)) return
+  if (state.thinking?.active) {
+    queuedPrompts.push(prompt)
+    queuedKinds.push("prompt")
+    syncQueuedState()
+    state = setComposer(state, "")
+    state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+    state = setNotice(state, `queued (#${queuedPrompts.length}) — click to steer or delete`)
+    frame()
+    return
+  }
+  ensureSession()
+  // Confirm an engine session before rendering the prompt as delivered.
+  if (!sessionID) {
+    state = setNotice(state, "no engine session — prompt not sent")
+    frame()
+    if (!isTTY && !inputTestMode && !TEST_MODE) process.exit(1)
+    return
+  }
+  if (Array.isArray(state.blocks) && state.blocks.length > 0) {
+    // Commit the live stream to a message but keep its part identities in
+    // liveParts. pollReply() must not append the same parts again as live
+    // blocks, which rendered every assistant answer twice.
+    const committed = state.blocks
+    state = appendMessage(state, {
+      role: "assistant",
+      text: "",
+      meta: { agent: state.agent, model: state.model },
+      blocks: committed,
+    })
+    liveParts = new Map(committed.map((block) => [partKey(block), block]))
+    state = setBlocks(state, sessionID, [])
+  }
+  notificationSeq += 1
+  const localSourceID = `local:${sessionID}:${Date.now()}:${notificationSeq}`
+  state = appendMessage(state, {
+    role: "user",
+    text: prompt,
+    sourceID: localSourceID,
+    meta: { agent: state.agent, mode: "auto", model: state.model },
+  })
+  pendingUserSources.set(localSourceID, prompt)
+  if (promptHistory[promptHistory.length - 1] !== prompt) promptHistory.push(prompt)
+  historyIndex = -1
+  historyDraft = ""
+  state = setTranscriptScroll(state, 0)
+  state = setComposer(state, "")
+  state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+  // The operator's prompt is visible before any engine traffic or spinner;
+  // seedMessages() re-reads it from GET /api/session/{id}/message on reload.
+  if (!inputTestMode) frame()
+  try {
+    promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: prompt })
+    if (inputTestMode) submitLog.push({ session: sessionID, text: prompt })
+  } catch (error) {
+    const detail = [error?.message, String(error?.stderr || "").trim()].filter(Boolean).join(" | ")
+    state = setNotice(state, `send failed: ${String(detail || "unknown").slice(0, 140)}`)
+    frame()
+    if (!isTTY && !inputTestMode && !TEST_MODE) process.exit(1)
+    return
+  }
+  state = setNotice(state, "")
+  // Fake-input tests stop here: no SSE listener, poll loop or spinner timers.
+  if (inputTestMode) return
+  thinkingStart = Date.now()
+  state = setThinking(state, { active: true, startedAt: thinkingStart, elapsedMs: 0 })
+  thinkTimer = setInterval(() => {
+    state = setThinking(state, { active: true, startedAt: thinkingStart, elapsedMs: Date.now() - thinkingStart })
+    frame()
+  }, 100)
+  startEventStream()
+  // Keep the 250ms message poll as a fallback so nothing is lost if the
+  // event stream drops or a completed message arrives out of band.
+  replyTimer = setInterval(pollReply, 250)
+  pollReply()
+  frame()
+  if (!isTTY) {
+    stopThinking()
+    frame()
+    process.exit(0)
+  }
+}
+
+/** Composer text drives the menu; slash.query remains a compatible fallback. */
+function slashQuery() {
+  const draft = slashQueryFromComposer(state.composer)
+  return draft === null ? String(state.slash.query ?? "") : draft
+}
+
+// Commands handled locally by handleSessionSlashSubmit execute on one Enter.
+// All other non-UI commands stay a confirmed draft for a second Enter.
+const DIRECT_SLASH = new Set(["compact", "undo", "redo", "export", "share", "unshare", "rename", "diff"])
+
+function runSlash() {
+  const matches = filterSlash(slashQuery())
+  const command = matches[Math.min(state.slash.selected, matches.length - 1)]
+  state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+  if (!command) {
+    frame()
+    return
+  }
+  // Everything except the pure UI commands lands in the composer as a real
+  // prompt draft, so the next Enter sends it to the engine.
+  if (command.source === "stealthcode" || !LOCAL_SLASH_NAMES.includes(command.name)) {
+    if (DIRECT_SLASH.has(command.name)) {
+      // Execute on this Enter; requiring a second one made these look inert.
+      state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+      submit(`/${command.name} `)
+      return
+    }
+    state = setSlash(state, { open: false, query: "", selected: 0, accepted: true })
+    state = setComposer(state, `/${command.name} `)
+    frame()
+    return
+  }
+  switch (command.name) {
+    case "clear":
+      clearTranscript()
+      break
+    case "help":
+    case "commands":
+      state = setComposer(state, "")
+      openHelpModal()
+      return
+    case "settings":
+      state = setComposer(state, "")
+      openSettings()
+      return
+    case "ask": {
+      const query = String(slashQuery() ?? "")
+      const question = query.replace(/^ask\s*/i, "").trim() || "/ask"
+      state = setComposer(state, "")
+      queueFollowUp(question, "ask")
+      return
+    }
+    case "mode":
+      state = setComposer(state, "")
+      openModePicker()
+      return
+    case "models":
+      // /models is a picker, not a one-line notice. The rest of runSlash must
+      // not clear the notice the picker just set.
+      state = setComposer(state, "")
+      openModelPicker()
+      return
+    case "effort":
+      state = setComposer(state, "")
+      openEffortPicker()
+      return
+    case "agents":
+      state = setComposer(state, "")
+      openAgentPicker()
+      return
+    case "theme":
+      state = setComposer(state, "")
+      openThemePicker()
+      return
+    case "mcp":
+      state = setComposer(state, "")
+      openMcpModal()
+      return
+    case "session":
+      state = setComposer(state, "")
+      openSessionPicker()
+      return
+    case "new":
+      newSession()
+      break
+    default:
+      state = setComposer(state, `/${command.name} `)
+      frame()
+      return
+  }
+  state = setComposer(state, "")
+  frame()
+}
+
+function clearTranscript() {
+  state = setMessages(state, [])
+  state = setBlocks(state, state.sessionID, [])
+  liveParts = new Map()
+  knownAssistants = 0
+  stopThinking()
+  state = setNotice(state, "transcript cleared")
+}
+
+/**
+ * While a modal overlay is up, the composer's slash draft must not also paint
+ * its own menu. The render-only copy suppresses it without mutating state.
+ */
+function closeAllModals() {
+  palette.open = false
+  picker.open = false
+  effortPicker.open = false
+  themePicker.open = false
+  agentPicker.open = false
+  modePicker.open = false
+  sessionPicker.open = false
+  mcpModal.open = false
+  helpModal.open = false
+  diffViewer.open = false
+  turboModal.open = false
+  messageMenu.open = false
+  settingsOpen = false
+}
+
+function anyModalOpen() {
+  return palette.open || picker.open || effortPicker.open || themePicker.open
+    || agentPicker.open || modePicker.open || sessionPicker.open || mcpModal.open || helpModal.open
+    || diffViewer.open || turboModal.open || messageMenu.open || settingsOpen
+}
+
+function overlayState(base) {
+  if (!anyModalOpen() && !permissionPrompt.open && !questionPrompt.open) return base
+  return { ...base, slash: { ...base.slash, open: false, accepted: true } }
+}
+
+let overlayStart = 0
+
+/** Paint a scrollable, transcript-clipped panel above the composer. */
+function drawOverlayPanel(grid, region, title, rows, selected) {
+  const theme = resolveTheme(state)
+  const count = rows.length
+  const maxRows = Math.max(1, Math.min(10, region.h - 1))
+  const start = Math.max(0, Math.min(selected - maxRows + 1, Math.max(0, count - maxRows)))
+  const visible = rows.slice(start, start + maxRows)
+  const height = Math.min(region.h, 1 + visible.length)
+  const width = region.w
+  const y = region.y + region.h - height
+  const rect = { x: region.x, y, w: width, h: height }
+  overlayStart = start
+  grid.withClip(region, () => {
+    grid.fillRect(rect.x, rect.y, rect.w, rect.h, " ", theme.text, theme.bg)
+    grid.drawText(rect.x, rect.y, truncate(title, width), theme.warm ?? theme.warning, theme.high, true)
+    for (let i = 0; i < visible.length; i += 1) {
+      const active = start + i === selected
+      grid.drawText(rect.x, rect.y + 1 + i, truncate(visible[i], width),
+        active ? theme.text : theme.muted, active ? theme.high : theme.bg, active)
+    }
+  })
+  return rect
+}
+
+/** Plain word wrap used by the turbo confirmation panel. */
+function wrapPlainText(text, width) {
+  const max = Math.max(1, Math.trunc(width))
+  const rows = []
+  let row = ""
+  for (const word of String(text ?? "").split(/\s+/).filter(Boolean)) {
+    if (!row) row = word
+    else if (`${row} ${word}`.length <= max) row = `${row} ${word}`
+    else { rows.push(row); row = word }
+  }
+  if (row) rows.push(row)
+  return rows.length ? rows : [""]
+}
+
+/** Transcript-clipped yes/no panel for the turbo disclaimer. */
+function drawTurboModal(grid, region) {
+  const theme = resolveTheme(state)
+  const title = ` TURBO — confirm · yes / no `
+  const lines = wrapPlainText(turboDisclaimer(), Math.max(1, region.w - 2))
+  const yes = "[ YES ]"
+  const no = "[ NO ]"
+  const optionsY = region.y + region.h - 2
+  const height = Math.min(region.h, lines.length + 5)
+  const y = region.y + region.h - height
+  const rect = { x: region.x, y, w: region.w, h: height }
+  const yesX = region.x + 2
+  const noX = yesX + yes.length + 4
+  grid.withClip(region, () => {
+    grid.fillRect(rect.x, rect.y, rect.w, rect.h, " ", theme.text, theme.bg)
+    grid.drawText(rect.x, rect.y, truncate(title, rect.w), TURBO_ON_COLOR, theme.high, true)
+    for (let i = 0; i < lines.length && rect.y + 1 + i < optionsY - 1; i += 1) {
+      grid.drawText(rect.x + 1, rect.y + 1 + i, truncate(lines[i], region.w - 2), theme.warning, theme.bg)
+    }
+    for (const [index, option] of [[0, yes], [1, no]]) {
+      const x = index === 0 ? yesX : noX
+      const selected = index === turboModal.selected
+      grid.fillRect(x - 1, optionsY, option.length + 2, 1, " ",
+        selected ? theme.text : theme.muted, selected ? theme.high : theme.bg, selected)
+      grid.drawText(x, optionsY, option, selected ? theme.text : theme.muted,
+        selected ? theme.high : theme.bg, selected)
+    }
+  })
+  return {
+    rect,
+    optionRects: [
+      { x: yesX - 1, y: optionsY, w: yes.length + 2, h: 1, index: 0, id: "yes" },
+      { x: noX - 1, y: optionsY, w: no.length + 2, h: 1, index: 1, id: "no" },
+    ],
+  }
+}
+
+function drawOverlays(grid, regions) {
+  overlayRect = null
+  dialogHit = null
+  const region = regions.transcript
+  if (!region || region.w <= 0 || region.h <= 0) return null
+  if (turboModal.open) {
+    dialogHit = drawTurboModal(grid, region)
+    overlayRect = dialogHit?.rect ?? null
+    return overlayRect
+  }
+  if (permissionPrompt.open) {
+    dialogHit = drawPermissionDialog(grid, region, permissionPrompt, state)
+    return dialogHit?.rect ?? null
+  }
+  if (questionPrompt.open) {
+    dialogHit = drawQuestionDialog(grid, region, questionPrompt, state)
+    return dialogHit?.rect ?? null
+  }
+  if (diffViewer.open) {
+    const targetRegion = diffViewer.fullscreen ? { x: 0, y: 0, w: grid.width, h: grid.height } : region
+    const res = drawDiffViewer(grid, targetRegion, diffViewer, state)
+    overlayRect = res?.rect ?? null
+    return overlayRect
+  }
+  if (palette.open) {
+    const entries = paletteEntries(palette.query)
+    palette.selected = Math.max(0, Math.min(palette.selected, Math.max(0, entries.length - 1)))
+    const rows = entries.map((entry, index) => {
+      const marker = index === palette.selected ? "▸" : " "
+      const source = entry.kind === "action" ? "action" : entry.source
+      return `${marker} ${entry.label}  ${entry.description}  [${source}]`
+    })
+    const query = palette.query ? ` > ${palette.query}▮` : " > ▮"
+    overlayRect = drawOverlayPanel(grid, region,
+      ` command palette${query} · ↑↓ select · ⏎ run · esc close`, rows, palette.selected)
+  } else if (picker.open) {
+    const models = pickerModels()
+    picker.selected = Math.max(0, Math.min(picker.selected, Math.max(0, models.length - 1)))
+    const rows = models.map((model, index) => {
+      const marker = index === picker.selected ? "▸" : " "
+      const active = model.id === state.model || model.name === state.model
+      const context = model.context ? `${compactToken(model.context)} ctx` : ""
+      const flags = [model.providerID, context, active ? "active" : ""].filter(Boolean).join(" · ")
+      return `${marker} ${model.id}  ${flags}`
+    })
+    overlayRect = drawOverlayPanel(grid, region,
+      ` model picker · ${models.length} models · ↑↓ select · ⏎ apply · esc close`,
+      rows.length ? rows : ["  engine models unavailable — GET /api/model returned none"],
+      picker.selected)
+  } else if (effortPicker.open) {
+    const variants = filteredEffortVariants()
+    effortPicker.selected = Math.max(0, Math.min(effortPicker.selected, Math.max(0, variants.length - 1)))
+    const rows = variants.map((variant, index) => {
+      const marker = index === effortPicker.selected ? "▸" : " "
+      const active = variant === activeModel.variant
+      return `${marker} ${variant}${active ? "  active" : ""}`
+    })
+    overlayRect = drawOverlayPanel(grid, region,
+      ` effort picker · ${variants.length} variants · ↑↓ select · ⏎ apply · esc close`,
+      rows.length ? rows : ["  no reasoning-effort variants published by this model"],
+      effortPicker.selected)
+  } else if (themePicker.open) {
+    const themes = filteredThemes()
+    themePicker.selected = Math.max(0, Math.min(themePicker.selected, Math.max(0, themes.length - 1)))
+    const rows = themes.map((theme, index) => {
+      const marker = index === themePicker.selected ? "▸" : " "
+      const active = theme.id === themePicker.previous
+      return `${marker} ${theme.id.padEnd(13)} ${theme.description}${active ? "  [current]" : ""}`
+    })
+    const query = themePicker.query ? ` > ${themePicker.query}▮` : ""
+    overlayRect = drawOverlayPanel(grid, region,
+      ` theme picker${query} · ${themes.length} themes · ↑↓ preview · ⏎ apply · esc cancel`,
+      rows.length ? rows : ["  no matching themes"],
+      themePicker.selected)
+  } else if (agentPicker.open) {
+    const agents = filteredAgents()
+    agentPicker.selected = Math.max(0, Math.min(agentPicker.selected, Math.max(0, agents.length - 1)))
+    const rows = agents.map((agent, index) => {
+      const marker = index === agentPicker.selected ? "▸" : " "
+      const active = agent.name.toLowerCase() === String(state.agent || "").toLowerCase()
+      return `${marker} ${agent.name.padEnd(18)} ${agent.description}  [${agent.mode}]${active ? "  active" : ""}`
+    })
+    const query = agentPicker.query ? ` > ${agentPicker.query}▮` : ""
+    overlayRect = drawOverlayPanel(grid, region,
+      ` agent picker${query} · ${agents.length} agents · ↑↓ select · ⏎ switch · esc close`,
+      rows.length ? rows : ["  no matching agents"],
+      agentPicker.selected)
+  } else if (modePicker.open) {
+    const modes = filteredModes(modePicker.query)
+    modePicker.selected = Math.max(0, Math.min(modePicker.selected, Math.max(0, modes.length - 1)))
+    const rows = modes.map((entry, index) => {
+      const marker = index === modePicker.selected ? "▸" : " "
+      const active = (entry.group === "permission" && entry.id === state.permissionMode)
+        || (entry.group === "agent" && entry.id.toLowerCase() === String(state.agent || "").toLowerCase())
+      return `${marker} ${entry.group.padEnd(10)} ${entry.label.padEnd(10)} ${entry.description}${active ? "  [active]" : ""}`
+    })
+    overlayRect = drawOverlayPanel(grid, region,
+      ` mode picker · ${modes.length} modes · ↑↓ select · ⏎ apply · esc close`,
+      rows.length ? rows : ["  no matching modes"], modePicker.selected)
+  } else if (sessionPicker.open) {
+    const rowsList = filteredSessionRows()
+    const selectable = rowsList.map((r, i) => (r.kind === "session" ? i : -1)).filter((i) => i >= 0)
+    if (selectable.length && !selectable.includes(sessionPicker.selected)) {
+      sessionPicker.selected = selectable[0]
+    }
+    const rows = rowsList.map((entry, index) => {
+      if (entry.kind === "header") return `  ${entry.label}`
+      const marker = index === sessionPicker.selected ? "▸" : " "
+      const pin = entry.pinned ? "★ " : ""
+      const active = entry.active ? "  [active]" : ""
+      return `${marker} ${pin}${entry.title}${active}`
+    })
+    const title = sessionPicker.renameMode
+      ? ` rename session > ${sessionPicker.renameText}▮ · ⏎ save · esc cancel`
+      : ` sessions${sessionPicker.query ? ` > ${sessionPicker.query}▮` : ""} · ⏎ open · ctrl+r rename · ctrl+d del · ctrl+f pin`
+    overlayRect = drawOverlayPanel(grid, region, title,
+      rows.length ? rows : ["  no sessions"], sessionPicker.selected)
+  } else if (mcpModal.open && mcpModal.add) {
+    const rows = [
+      ` name    ${mcpModal.addName || "—"}${mcpModal.addStep === 0 ? "▮" : ""}`,
+      ` type    ${mcpModal.addType}${mcpModal.addStep === 1 ? "▮" : "  (enter toggles local/remote)"}`,
+      ` ${mcpModal.addType === "remote" ? "url     " : "argv    "}${mcpModal.addValue || "—"}${mcpModal.addStep === 2 ? "▮" : ""}`,
+      "",
+      " enter next field · esc cancel · ctrl+s save",
+    ]
+    overlayRect = drawOverlayPanel(grid, region,
+      ` add MCP server · staged config write + backup`, rows, mcpModal.addStep)
+  } else if (mcpModal.open) {
+    const list = state.mcp || []
+    mcpModal.selected = Math.max(0, Math.min(mcpModal.selected, Math.max(0, list.length - 1)))
+    const rows = list.map((srv, index) => {
+      const marker = index === mcpModal.selected ? "▸" : " "
+      const icon = srv.status === "connected" ? "●" : srv.status === "error" ? "✕" : "○"
+      return `${marker} ${icon} ${String(srv.name || "server").padEnd(20)} ${srv.status || "unknown"}`
+    })
+    overlayRect = drawOverlayPanel(grid, region,
+      ` MCP servers (${list.length}) · ↑↓ select · ⏎ toggle · ctrl+a add · esc close`,
+      rows.length ? rows : ["  no MCP servers configured"], mcpModal.selected)
+  } else if (helpModal.open) {
+    const rowsList = buildHelpRows(helpModal.query)
+    helpModal.selected = Math.max(0, Math.min(helpModal.selected, Math.max(0, rowsList.length - 1)))
+    const rows = rowsList.map((entry, index) => `${index === helpModal.selected ? "▸" : " "} ${entry.label}`)
+    const query = helpModal.query ? ` > ${helpModal.query}▮` : ""
+    overlayRect = drawOverlayPanel(grid, region,
+      ` help & keybinds${query} · ↑↓ scroll · ⏎ insert cmd · esc close`,
+      rows.length ? rows : ["  no matching commands or keybinds"], helpModal.selected)
+  } else if (mentionMenu.open) {
+    const items = currentAtMentions()
+    mentionMenu.selected = Math.max(0, Math.min(mentionMenu.selected, Math.max(0, items.length - 1)))
+    const rows = items.map((item, index) => `${index === mentionMenu.selected ? "▸" : " "} ${item.label.padEnd(28)} ${item.description}`)
+    overlayRect = drawOverlayPanel(grid, region,
+      ` @ context · ${items.length} matches · ↑↓ select · tab/⏎ insert · esc close`,
+      rows.length ? rows : ["  no matching files or agents"], mentionMenu.selected)
+  } else if (findBar.open) {
+    const rows = findBar.matches.map((m, i) => `${i === findBar.index ? "▸" : " "} ${m.preview}`)
+    overlayRect = drawOverlayPanel(grid, region,
+      ` find > ${findBar.query}▮ · ${findBar.matches.length} matches · ⏎ next · esc close`,
+      rows.length ? rows : ["  no matches in transcript"], findBar.index)
+  } else if (settingsOpen) {
+    const section = SETTINGS_SECTIONS[settingsSection] || "General"
+    const rows = settingsRows(state, section, {
+      sidebarHidden,
+      engineLabel: "OpenCode 2.1.2",
+      limitlessState: getLimitlessState(),
+      turboActive: Boolean(turbo.active),
+    }).map((row, i) => `${i === settingsSelected ? "▸" : " "} ${row.label}`)
+    const filtered = settingsQuery ? rows.filter((r) => r.toLowerCase().includes(settingsQuery.toLowerCase())) : rows
+    overlayRect = drawOverlayPanel(grid, region,
+      ` settings [${settingsSection + 1}/${SETTINGS_SECTIONS.length}] ${section} · tab cycle · ↑↓ enter toggle · esc close`,
+      filtered.length ? filtered : ["  no matching rows"], settingsSelected)
+  } else if (messageMenu.open) {
+    const rows = messageMenu.options.map((opt, i) => `${i === messageMenu.selected ? "▸" : " "} ${opt}`)
+    const label = messageMenu.kind === "queued"
+      ? ` queued #${messageMenu.index + 1} · ↑↓ select · ⏎ run · esc close`
+      : messageMenu.kind === "user"
+        ? ` user message · ↑↓ select · ⏎ run · esc close`
+        : ` AI response · ↑↓ select · ⏎ run · esc close`
+    overlayRect = drawOverlayPanel(grid, region, label, rows, messageMenu.selected)
+  }
+  return overlayRect
+}
+
+/**
+ * Six variants from the active model's GET /api/model entry, falling back to
+ * the published set when the engine omits them. Raw SDK entries carry
+ * `{ id, settings: { reasoningEffort } }`; normalizeModels keeps just the id.
+ */
+function effortVariants() {
+  const model = modelCatalog.find((entry) => entry.id === activeModel.id) || modelCatalog[0]
+  const published = Array.isArray(model?.variants) ? model.variants : []
+  const unique = [...new Set(published.filter(Boolean))]
+  return unique.length === 6 ? unique : [...EFFORT_VARIANTS]
+}
+
+/** Variants matching the effort picker's type-to-filter query. */
+function filteredEffortVariants() {
+  const raw = String(effortPicker.query ?? "").trim().toLowerCase()
+  if (!raw) return effortVariants()
+  return effortVariants().filter((variant) => variant.toLowerCase().includes(raw))
+}
+
+function openEffortPicker() {
+  if (!modelCatalog.length) loadModelCatalog()
+  const variants = effortVariants()
+  effortPicker = {
+    open: true,
+    variants: [...variants],
+    selected: Math.max(0, variants.indexOf(activeModel.variant)),
+    query: "",
+    applied: "",
+  }
+  palette.open = false
+  picker.open = false
+  themePicker.open = false
+  state = setNotice(state, variants.length
+    ? `effort picker · ${variants.length} variants · enter to apply`
+    : "effort picker · no variants available")
+  frame()
+}
+
+/**
+ * Apply one effort variant: POST the SDK model route with the active model's
+ * identity plus `variant`, then mark it in state and in the metadata label.
+ */
+function applyEffortSelection(choice) {
+  const variant = String(choice ?? filteredEffortVariants()[effortPicker.selected] ?? "")
+  if (!variant) return
+  if (!sessionID) {
+    state = setNotice(state, "no engine session — effort not applied")
+    effortPicker.open = false
+    frame()
+    return
+  }
+  const body = {
+    model: {
+      id: activeModel.id || modelCatalog[0]?.id || "",
+      providerID: activeModel.providerID || "opencode",
+      variant,
+    },
+  }
+  try {
+    if (sessionID) promptTransport("POST", `/api/session/${sessionID}/model`, body)
+    activeModel = { ...activeModel, ...body.model }
+    state = setModel(state, `${body.model.id} · ${variant}`)
+    effortPicker.applied = variant
+    notify(`effort → ${variant}`, "success")
+  } catch (error) {
+    state = setNotice(state, `effort switch failed: ${String(error?.message || "unknown").slice(0, 60)}`)
+  }
+  effortPicker.open = false
+  frame()
+}
+
+/** Parse `/effort <variant>`; bare `/effort` yields an empty string. */
+function effortDraftValue(text) {
+  const match = /^\/effort(?:\s+(\S+))?\s*$/i.exec(String(text ?? "").trim())
+  return match ? (match[1] ?? "") : undefined
+}
+
+/** Models matching the picker's optional type-to-filter query. */
+function pickerModels() {
+  const raw = String(picker.query ?? "").trim().toLowerCase()
+  if (!raw) return picker.models
+  return picker.models.filter((model) => model.id.toLowerCase().includes(raw)
+    || model.name.toLowerCase().includes(raw)
+    || model.providerID.toLowerCase().includes(raw))
+}
+
+function openModelPicker() {
+  if (!modelCatalog.length) loadModelCatalog()
+  picker = {
+    open: true,
+    models: [...modelCatalog],
+    selected: Math.max(0, modelCatalog.findIndex((model) => model.id === state.model)),
+    query: "",
+    applied: "",
+  }
+  palette.open = false
+  effortPicker.open = false
+  themePicker.open = false
+  state = setNotice(state, modelCatalog.length
+    ? `model picker · ${modelCatalog.length} models · enter to switch`
+    : "model picker · engine models unavailable")
+  frame()
+}
+
+function togglePalette() {
+  if (palette.open) {
+    palette = { open: false, query: "", selected: 0 }
+    frame()
+    return
+  }
+  picker.open = false
+  effortPicker.open = false
+  themePicker.open = false
+  palette = { open: true, query: "", selected: 0 }
+  state = setNotice(state, `${SLASH_COMMANDS.length} commands · ${PALETTE_ACTIONS.length} actions · type to filter`)
+  frame()
+}
+
+/** POST /api/session/{id}/model — body shape from the installed v2 SDK. */
+function applyModelSelection() {
+  const model = pickerModels()[picker.selected]
+  if (!model) return
+  const body = { model: { id: model.id, providerID: model.providerID || "opencode" } }
+  try {
+    if (sessionID) promptTransport("POST", `/api/session/${sessionID}/model`, body)
+    state = setModel(state, model.id)
+    picker.applied = model.id
+    state = setNotice(state, sessionID
+      ? `model → ${model.id} · applies to the next turn`
+      : `model → ${model.id} · no engine session`)
+  } catch (error) {
+    state = setNotice(state, `model switch failed: ${String(error?.message || "unknown").slice(0, 60)}`)
+  }
+  picker.open = false
+  frame()
+}
+
+function runPaletteSelection() {
+  const entries = paletteEntries(palette.query)
+  const entry = entries[Math.min(palette.selected, entries.length - 1)]
+  palette = { open: false, query: "", selected: 0 }
+  if (!entry) { frame(); return }
+  if (entry.kind === "command") {
+    state = setComposer(state, `/${entry.name} `)
+    // A palette insertion is a fresh draft: Enter should accept the command
+    // (so /models can open its picker), not bypass it as an accepted draft.
+    state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+    state = setNotice(state, `/${entry.name} · press enter to run`)
+    frame()
+    return
+  }
+  switch (entry.action) {
+    case "new":
+      newSession()
+      break
+    case "theme":
+      state = setComposer(state, "")
+      openThemePicker()
+      return
+    case "clear":
+      clearTranscript()
+      break
+    case "compact":
+      if (sessionID) {
+        try { promptTransport("POST", `/api/session/${sessionID}/compact`, undefined) } catch {}
+      }
+      state = setNotice(state, sessionID ? "context compaction requested" : "no engine session to compact")
+      break
+    case "models":
+      state = setComposer(state, "")
+      state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+      openModelPicker()
+      return
+    case "help":
+      state = setComposer(state, "")
+      openHelpModal()
+      return
+    case "settings":
+      state = setComposer(state, "")
+      openSettings()
+      return
+    case "ask":
+      state = setComposer(state, "")
+      queueFollowUp("/ask", "ask")
+      return
+    case "mode":
+      state = setComposer(state, "")
+      openModePicker()
+      return
+    default:
+      break
+  }
+  frame()
+}
+
+/** Route a typed character to the palette while it owns the keyboard. */
+function handlePaletteChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) {
+    palette = { open: false, query: "", selected: 0 }
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    palette.query = palette.query.slice(0, -1)
+    palette.selected = 0
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { runPaletteSelection(); return }
+  if (ch >= " ") {
+    palette.query += ch
+    palette.selected = 0
+    frame()
+  }
+}
+
+/** Route a typed character to the model picker while it owns the keyboard. */
+function handlePickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) {
+    picker = { ...picker, open: false }
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    picker.query = picker.query.slice(0, -1)
+    picker.selected = 0
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { applyModelSelection(); return }
+  if (ch >= " ") {
+    picker.query += ch
+    picker.selected = 0
+    frame()
+  }
+}
+
+/** Route a typed character to the effort picker while it owns the keyboard. */
+function handleEffortPickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) {
+    effortPicker = { ...effortPicker, open: false }
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    effortPicker.query = effortPicker.query.slice(0, -1)
+    effortPicker.selected = 0
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { applyEffortSelection(); return }
+  if (ch >= " ") {
+    effortPicker.query += ch
+    effortPicker.selected = 0
+    frame()
+  }
+}
+
+/** Themes matching the theme picker's optional type-to-filter query. */
+function filteredThemes() {
+  const raw = String(themePicker.query ?? "").trim().toLowerCase()
+  if (!raw) return themePicker.themes
+  return themePicker.themes.filter((theme) => theme.id.toLowerCase().includes(raw)
+    || theme.name.toLowerCase().includes(raw)
+    || theme.description.toLowerCase().includes(raw))
+}
+
+function previewSelectedTheme() {
+  const match = filteredThemes()[themePicker.selected]
+  if (match) state = setTheme(state, match.id)
+}
+
+function openThemePicker() {
+  const current = state.theme || "stealthcode"
+  const idx = Math.max(0, THEME_LIST.findIndex((theme) => theme.id === current))
+  closeAllModals()
+  themePicker = {
+    open: true,
+    themes: THEME_LIST,
+    selected: idx,
+    query: "",
+    previous: current,
+    applied: "",
+  }
+  state = setNotice(state, `theme picker · ${THEME_LIST.length} themes · ↑↓ preview · ⏎ apply`)
+  frame()
+}
+
+function applyThemeSelection() {
+  const match = filteredThemes()[themePicker.selected]
+  if (!match) {
+    state = setTheme(state, themePicker.previous)
+    themePicker.open = false
+    frame()
+    return
+  }
+  state = setTheme(state, match.id)
+  themePicker.applied = match.id
+  themePicker.previous = match.id
+  themePicker.open = false
+  notify(`theme → ${match.id}`, "success")
+  frame()
+}
+
+function handleThemePickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) {
+    state = setTheme(state, themePicker.previous)
+    themePicker = { ...themePicker, open: false }
+    state = setNotice(state, `theme kept: ${themePicker.previous}`)
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    themePicker.query = themePicker.query.slice(0, -1)
+    themePicker.selected = 0
+    previewSelectedTheme()
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { applyThemeSelection(); return }
+  if (ch >= " ") {
+    themePicker.query += ch
+    themePicker.selected = 0
+    previewSelectedTheme()
+    frame()
+  }
+}
+
+function replyPermission(response, message = "") {
+  const p = permissionPrompt.permission
+  if (!p) { permissionPrompt = createPermissionState(); frame(); return }
+  const sid = p.sessionID || sessionID
+  const body = message ? { response, message } : { response }
+  try {
+    if (sid && p.id) promptTransport("POST", `/api/session/${sid}/permissions/${p.id}`, body)
+    state = setNotice(state, `permission → ${response}`)
+  } catch (error) {
+    state = setNotice(state, `permission reply failed: ${String(error?.message || "unknown").slice(0, 50)}`)
+  }
+  permissionPrompt = createPermissionState()
+  frame()
+}
+
+function handlePermissionChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 6) {
+    permissionPrompt.fullscreen = !permissionPrompt.fullscreen
+    frame()
+    return
+  }
+  if (permissionPrompt.rejectMode) {
+    if (code === 27) {
+      permissionPrompt.rejectMode = false
+      frame()
+      return
+    }
+    if (ch === "\u007f" || ch === "\b") {
+      permissionPrompt.reason = permissionPrompt.reason.slice(0, -1)
+      frame()
+      return
+    }
+    if (ch === "\r" || ch === "\n") {
+      replyPermission("reject", permissionPrompt.reason.trim())
+      return
+    }
+    if (ch >= " ") {
+      permissionPrompt.reason += ch
+      frame()
+    }
+    return
+  }
+  if (code === 27) {
+    permissionPrompt.rejectMode = true
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") {
+    const opt = PERMISSION_OPTIONS[permissionPrompt.selected] || PERMISSION_OPTIONS[0]
+    if (opt.id === "reject") {
+      permissionPrompt.rejectMode = true
+      frame()
+      return
+    }
+    replyPermission(opt.id)
+    return
+  }
+  if (ch === "y" || ch === "Y") { replyPermission("once"); return }
+  if (ch === "a" || ch === "A") { replyPermission("always"); return }
+  if (ch === "n" || ch === "N") { permissionPrompt.rejectMode = true; frame() }
+}
+
+function submitQuestion() {
+  const q = questionPrompt.question
+  if (!q) { questionPrompt = createQuestionState(); frame(); return }
+  const answers = []
+  if (q.multiple) {
+    q.options.forEach((opt, i) => { if (questionPrompt.checked[i]) answers.push(opt.label) })
+    if (questionPrompt.customText.trim()) answers.push(questionPrompt.customText.trim())
+  } else if (questionPrompt.selected >= q.options.length && questionPrompt.customText.trim()) {
+    answers.push(questionPrompt.customText.trim())
+  } else {
+    const picked = q.options[questionPrompt.selected]
+    if (picked) answers.push(picked.label)
+  }
+  try {
+    if (q.id) promptTransport("POST", `/api/question/${q.id}/reply`, { answers: [answers] })
+    state = setNotice(state, `question answered: ${answers.join(", ") || "submitted"}`)
+  } catch {
+    state = setNotice(state, `question answered locally: ${answers.join(", ") || "submitted"}`)
+  }
+  questionPrompt = createQuestionState()
+  frame()
+}
+
+function handleQuestionChar(ch) {
+  const code = ch.charCodeAt(0)
+  const q = questionPrompt.question
+  if (code === 27) {
+    if (q?.id) {
+      try { promptTransport("POST", `/api/question/${q.id}/reject`, undefined) } catch {}
+    }
+    questionPrompt = createQuestionState()
+    state = setNotice(state, "question dismissed")
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { submitQuestion(); return }
+  if (ch === " " && q?.multiple && questionPrompt.selected < q.options.length) {
+    questionPrompt.checked[questionPrompt.selected] = !questionPrompt.checked[questionPrompt.selected]
+    frame()
+    return
+  }
+  if (q?.custom && questionPrompt.selected >= q.options.length) {
+    if (ch === "\u007f" || ch === "\b") {
+      questionPrompt.customText = questionPrompt.customText.slice(0, -1)
+      frame()
+      return
+    }
+    if (ch >= " ") {
+      questionPrompt.customText += ch
+      frame()
+    }
+  }
+}
+
+/** Arrow/Home/End selection for whichever overlay is open. */
+function handleOverlayNamed(name) {
+  if (turboModal.open) {
+    if (["up", "down", "left", "right"].includes(name)) {
+      turboModal.selected = turboModal.selected === 0 ? 1 : 0
+      frame()
+    }
+    return true
+  }
+  if (permissionPrompt.open) {
+    if (permissionPrompt.rejectMode) return true
+    if (name === "left" || name === "up") {
+      permissionPrompt.selected = Math.max(0, permissionPrompt.selected - 1)
+      frame()
+      return true
+    }
+    if (name === "right" || name === "down") {
+      permissionPrompt.selected = Math.min(PERMISSION_OPTIONS.length - 1, permissionPrompt.selected + 1)
+      frame()
+      return true
+    }
+    return false
+  }
+  if (questionPrompt.open) {
+    const q = questionPrompt.question
+    const maxIdx = Math.max(0, (q?.options?.length || 0) + (q?.custom ? 0 : -1))
+    if (name === "up") { questionPrompt.selected = Math.max(0, questionPrompt.selected - 1); frame(); return true }
+    if (name === "down") { questionPrompt.selected = Math.min(maxIdx, questionPrompt.selected + 1); frame(); return true }
+    if (name === "home") { questionPrompt.selected = 0; frame(); return true }
+    if (name === "end") { questionPrompt.selected = maxIdx; frame(); return true }
+    return false
+  }
+  if (diffViewer.open) {
+    if (name === "up") { diffViewer.scroll = Math.max(0, diffViewer.scroll - 1); frame(); return true }
+    if (name === "down") { diffViewer.scroll += 1; frame(); return true }
+    if (name === "pageup") { diffViewer.scroll = Math.max(0, diffViewer.scroll - 10); frame(); return true }
+    if (name === "pagedown") { diffViewer.scroll += 10; frame(); return true }
+    if (name === "home") { diffViewer.scroll = 0; frame(); return true }
+    return false
+  }
+  if (mentionMenu.open && !anyModalOpen()) {
+    if (name !== "up" && name !== "down" && name !== "home" && name !== "end") return false
+    const count = Math.max(0, currentAtMentions().length - 1)
+    mentionMenu.selected = name === "home" ? 0
+      : name === "end" ? count
+        : name === "up" ? Math.max(0, mentionMenu.selected - 1)
+          : Math.min(count, mentionMenu.selected + 1)
+    frame()
+    return true
+  }
+  if (!anyModalOpen()) return false
+  if (name !== "up" && name !== "down" && name !== "home" && name !== "end") return false
+  const rows = palette.open ? paletteEntries(palette.query)
+    : picker.open ? pickerModels()
+      : effortPicker.open ? filteredEffortVariants()
+        : themePicker.open ? filteredThemes()
+          : agentPicker.open ? filteredAgents()
+            : sessionPicker.open ? filteredSessionRows()
+              : modePicker.open ? filteredModes(modePicker.query)
+                : mcpModal.open ? (state.mcp || [])
+                : settingsOpen ? settingsRows(state, SETTINGS_SECTIONS[settingsSection] || "General", { sidebarHidden })
+                  : messageMenu.open ? messageMenu.options
+                    : buildHelpRows(helpModal.query)
+  const count = Math.max(0, rows.length - 1)
+  const current = palette.open ? palette.selected
+    : picker.open ? picker.selected
+      : effortPicker.open ? effortPicker.selected
+        : themePicker.open ? themePicker.selected
+          : agentPicker.open ? agentPicker.selected
+            : sessionPicker.open ? sessionPicker.selected
+              : modePicker.open ? modePicker.selected
+                : mcpModal.open ? mcpModal.selected
+                : settingsOpen ? settingsSelected
+                  : messageMenu.open ? messageMenu.selected
+                    : helpModal.selected
+  let next = name === "home" ? 0
+    : name === "end" ? count
+      : name === "up" ? Math.max(0, current - 1)
+        : Math.min(count, current + 1)
+  if (sessionPicker.open && rows.length) {
+    const dir = (name === "up" || name === "end") ? -1 : 1
+    while (next >= 0 && next < rows.length && rows[next]?.kind === "header") next += dir
+    if (next < 0 || next >= rows.length || rows[next]?.kind === "header") next = current
+  }
+  if (palette.open) palette.selected = next
+  else if (picker.open) picker.selected = next
+  else if (effortPicker.open) effortPicker.selected = next
+  else if (themePicker.open) {
+    themePicker.selected = next
+    previewSelectedTheme()
+  }
+  else if (agentPicker.open) agentPicker.selected = next
+  else if (sessionPicker.open) sessionPicker.selected = next
+  else if (modePicker.open) modePicker.selected = next
+  else if (mcpModal.open) mcpModal.selected = next
+  else if (settingsOpen) settingsSelected = next
+  else if (messageMenu.open) messageMenu.selected = next
+  else helpModal.selected = next
+  frame()
+  return true
+}
+
+function filteredAgents() {
+  const q = String(agentPicker.query ?? "").trim().toLowerCase()
+  if (!q) return agentPicker.agents
+  return agentPicker.agents.filter((a) => a.name.toLowerCase().includes(q) || a.description.toLowerCase().includes(q))
+}
+
+function openAgentPicker() {
+  let list = [...BUILTIN_AGENTS]
+  try {
+    if (!inputTestMode) {
+      const res = api("GET", "/api/agent")
+      list = normalizeAgents(res?.data ?? res)
+    }
+  } catch {}
+  closeAllModals()
+  const idx = Math.max(0, list.findIndex((a) => a.name.toLowerCase() === String(state.agent || "").toLowerCase()))
+  agentPicker = { open: true, agents: list, selected: idx, query: "" }
+  state = setNotice(state, `agent picker · ${list.length} agents · ⏎ switch`)
+  frame()
+}
+
+function applyAgentSelection() {
+  const agent = filteredAgents()[agentPicker.selected]
+  agentPicker.open = false
+  if (agent) {
+    state = setAgent(state, agent.name)
+    notify(`agent → ${agent.name}`, "success")
+  }
+  frame()
+}
+
+function handleAgentPickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { agentPicker.open = false; frame(); return }
+  if (ch === "\u007f" || ch === "\b") { agentPicker.query = agentPicker.query.slice(0, -1); agentPicker.selected = 0; frame(); return }
+  if (ch === "\r" || ch === "\n") { applyAgentSelection(); return }
+  if (ch >= " ") { agentPicker.query += ch; agentPicker.selected = 0; frame() }
+}
+
+function openModePicker() {
+  closeAllModals()
+  const current = String(state.permissionMode || "ask")
+  const agentCurrent = String(state.agent || "Build")
+  const idx = Math.max(0, MODE_ENTRIES.findIndex((entry) =>
+    (entry.group === "permission" && entry.id === current)
+    || (entry.group === "agent" && entry.id.toLowerCase() === agentCurrent.toLowerCase())))
+  modePicker = { open: true, selected: idx, query: "" }
+  state = setNotice(state, `mode picker · ${MODE_ENTRIES.length} modes · ⏎ apply`)
+  frame()
+}
+
+function applyModeSelection() {
+  const entry = filteredModes(modePicker.query)[modePicker.selected]
+  modePicker.open = false
+  if (entry) {
+    state = applyMode(state, entry)
+    notify(`mode → ${entry.label}`, entry.group === "permission" ? "warning" : "success")
+  }
+  frame()
+}
+
+function handleModePickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { modePicker.open = false; frame(); return }
+  if (ch === "\u007f" || ch === "\b") { modePicker.query = modePicker.query.slice(0, -1); modePicker.selected = 0; frame(); return }
+  if (ch === "\r" || ch === "\n") { applyModeSelection(); return }
+  if (ch >= " ") { modePicker.query += ch; modePicker.selected = 0; frame() }
+}
+
+function filteredSessionRows() {
+  return buildSessionRows(sessions, { activeId: sessionID, pinnedIds: pinnedSessions, query: sessionPicker.query })
+}
+
+function openSessionPicker() {
+  if (!inputTestMode && !sessions.length) {
+    try {
+      const res = api("GET", "/api/session")
+      if (Array.isArray(res?.data)) sessions = res.data
+    } catch {}
+  }
+  closeAllModals()
+  sessionPicker = { open: true, selected: 0, query: "", renameMode: false, renameText: "" }
+  const firstIdx = filteredSessionRows().findIndex((r) => r.kind === "session")
+  if (firstIdx >= 0) sessionPicker.selected = firstIdx
+  state = setNotice(state, `sessions · ${sessions.length} total`)
+  frame()
+}
+
+function applySessionSelection() {
+  const row = filteredSessionRows()[sessionPicker.selected]
+  sessionPicker.open = false
+  if (!row || row.kind !== "session") { frame(); return }
+  const idx = sessionIDs.indexOf(row.id)
+  if (idx >= 0) {
+    switchTab(idx)
+  } else {
+    // Register the adopted session as a real tab so tabs, model identity and
+    // SSE all follow the same session.
+    sessionID = row.id
+    sessionIDs = [...sessionIDs, sessionID]
+    state = setTabs(state, [...state.tabs, { name: String(row.title || row.id), id: sessionID }])
+    state = selectTab(state, state.tabs.length - 1)
+    const session = sessions.find((entry) => entry.id === sessionID)
+    if (session) setActiveModelFromSession(session)
+    state = setPanelTitle(state, `${row.title} review`)
+    state = setNotice(state, `session → ${row.title}`)
+    if (!inputTestMode) {
+      seedMessages(sessionID)
+      startEventStream()
+    }
+  }
+  frame()
+}
+
+function handleSessionPickerChar(ch) {
+  const code = ch.charCodeAt(0)
+  const rows = filteredSessionRows()
+  const row = rows[sessionPicker.selected]
+  if (sessionPicker.renameMode) {
+    if (code === 27) { sessionPicker.renameMode = false; frame(); return }
+    if (ch === "\u007f" || ch === "\b") { sessionPicker.renameText = sessionPicker.renameText.slice(0, -1); frame(); return }
+    if (ch === "\r" || ch === "\n") {
+      const nextTitle = sessionPicker.renameText.trim()
+      if (nextTitle && row?.kind === "session") {
+        try { promptTransport("PATCH", `/api/session/${row.id}`, { title: nextTitle }) } catch {}
+        sessions = sessions.map((s) => (s.id === row.id ? { ...s, title: nextTitle } : s))
+        state = setNotice(state, `renamed → ${nextTitle}`)
+      }
+      sessionPicker.renameMode = false
+      frame()
+      return
+    }
+    if (ch >= " ") { sessionPicker.renameText += ch; frame() }
+    return
+  }
+  if (code === 27) { sessionPicker.open = false; frame(); return }
+  if (code === 18 && row?.kind === "session") {
+    sessionPicker.renameMode = true
+    sessionPicker.renameText = row.title
+    frame()
+    return
+  }
+  if (code === 4 && row?.kind === "session") {
+    try { promptTransport("DELETE", `/api/session/${row.id}`, undefined) } catch {}
+    sessions = sessions.filter((s) => s.id !== row.id)
+    pinnedSessions.delete(row.id)
+    state = setNotice(state, `deleted session ${row.title}`)
+    frame()
+    return
+  }
+  if (code === 6 && row?.kind === "session") {
+    if (pinnedSessions.has(row.id)) pinnedSessions.delete(row.id)
+    else pinnedSessions.add(row.id)
+    savePinnedSessions()
+    state = setTabs(state, (state.tabs || []).map((t) => (
+      t.id === row.id ? { ...t, pinned: pinnedSessions.has(row.id) } : t
+    )))
+    state = setNotice(state, pinnedSessions.has(row.id) ? `pinned ${row.title}` : `unpinned ${row.title}`)
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") { sessionPicker.query = sessionPicker.query.slice(0, -1); sessionPicker.selected = 0; frame(); return }
+  if (ch === "\r" || ch === "\n") { applySessionSelection(); return }
+  if (ch >= " ") { sessionPicker.query += ch; sessionPicker.selected = 0; frame() }
+}
+
+function activeMcpConfigPath() {
+  const candidates = [
+    path.join(STATE, "config", "opencode", "opencode.json"),
+    path.join(configRoot(), "opencode", "opencode.json"),
+  ]
+  for (const file of candidates) {
+    try { if (fs.existsSync(file)) return file } catch { /* next */ }
+  }
+  return candidates[0]
+}
+
+function writeMcpServer(name, type, value) {
+  const parsed = parseServerDraft(name, type, value)
+  if (parsed.error) { notify(parsed.error, "error"); return }
+  const id = parsed.server.id
+  const args = ["mcp", "add", id]
+  if (parsed.server.definition.type === "remote") args.push("--url", parsed.server.definition.url)
+  else args.push("--", ...parsed.server.definition.command)
+  if (!inputTestMode && !TEST_MODE) {
+    try {
+      execFileSync(LAUNCHER, args, { encoding: "utf8", timeout: 15000, stdio: ["ignore", "pipe", "pipe"] })
+      notify(`MCP added: ${id} via engine · restart to load`, "success", 9000)
+      loadMcp()
+      return
+    } catch { /* fall back to staged config write below */ }
+  }
+  const file = activeMcpConfigPath()
+  try {
+    const raw = fs.readFileSync(file, "utf8")
+    const cfg = JSON.parse(raw)
+    const next = mergeServerConfig(cfg, id, parsed.server.definition)
+    const backup = `${file}.bak_mcpadd_${Date.now()}`
+    fs.writeFileSync(backup, raw)
+    fs.writeFileSync(file, `${JSON.stringify(next, null, 2)}\n`)
+    notify(`MCP added: ${id} · backup ${path.basename(backup)} · restart to load`, "success", 9000)
+    loadMcp()
+  } catch (error) {
+    notify(`MCP add failed: ${String(error?.message || error).slice(0, 100)}`, "error")
+  }
+}
+
+function openMcpModal() {
+  closeAllModals()
+  mcpModal = { open: true, selected: 0, query: "", add: false, addStep: 0, addName: "", addType: "local", addValue: "" }
+  state = setNotice(state, `MCP servers: ${(state.mcp || []).length} · ctrl+a add`)
+  frame()
+}
+
+function handleMcpModalChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) {
+    if (mcpModal.add) { mcpModal.add = false; mcpModal.addStep = 0 }
+    else mcpModal.open = false
+    frame()
+    return
+  }
+  if (mcpModal.add) {
+    if (code === 19) { writeMcpServer(mcpModal.addName, mcpModal.addType, mcpModal.addValue); mcpModal.add = false; frame(); return }
+    if (ch === "\r" || ch === "\n") {
+      if (mcpModal.addStep === 0) mcpModal.addStep = 1
+      else if (mcpModal.addStep === 1) {
+        mcpModal.addType = mcpModal.addType === "local" ? "remote" : "local"
+        mcpModal.addStep = 2
+      } else {
+        writeMcpServer(mcpModal.addName, mcpModal.addType, mcpModal.addValue)
+        mcpModal.add = false
+      }
+      frame()
+      return
+    }
+    if (ch === "\u007f" || ch === "\b") {
+      if (mcpModal.addStep === 0) mcpModal.addName = mcpModal.addName.slice(0, -1)
+      else if (mcpModal.addStep === 1) mcpModal.addType = mcpModal.addType === "local" ? "remote" : "local"
+      else mcpModal.addValue = mcpModal.addValue.slice(0, -1)
+      frame()
+      return
+    }
+    if (ch >= " ") {
+      if (mcpModal.addStep === 0) mcpModal.addName += ch
+      else if (mcpModal.addStep === 2) mcpModal.addValue += ch
+      frame()
+    }
+    return
+  }
+  if (code === 1) {
+    mcpModal.add = true
+    mcpModal.addStep = 0
+    mcpModal.addName = ""
+    mcpModal.addType = "local"
+    mcpModal.addValue = ""
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n" || ch === " ") {
+    const list = [...(state.mcp || [])]
+    const srv = list[mcpModal.selected]
+    if (srv) {
+      const nextStatus = srv.status === "connected" ? "disabled" : "connected"
+      list[mcpModal.selected] = { ...srv, status: nextStatus }
+      state = setMCP(state, list)
+      state = setNotice(state, `mcp ${srv.name} → ${nextStatus}`)
+    }
+    frame()
+  }
+}
+
+function openMessageMenu(hit) {
+  const sid = String(hit?.selectId || "")
+  if (sid.startsWith("queued:")) {
+    const idx = Number(sid.slice(7))
+    if (!Number.isInteger(idx) || idx < 0 || idx >= queuedPrompts.length) return
+    closeAllModals()
+    messageMenu = {
+      open: true, kind: "queued", index: idx, blockId: "", selectId: sid, selected: 0,
+      options: ["Steer / Send now", "Edit in composer", "Delete from queue"],
+    }
+    return
+  }
+  if (sid.startsWith("user:")) {
+    const idx = Number(sid.slice(5))
+    if (!Number.isInteger(idx) || idx < 0 || idx >= (state.messages || []).length) return
+    closeAllModals()
+    messageMenu = {
+      open: true, kind: "user", index: idx, blockId: "", selectId: sid, selected: 0,
+      options: ["Revert to here", "Edit & Steer", "Queue", "Delete", "Copy"],
+    }
+    return
+  }
+  if (sid.startsWith("assistant:") || hit?.blockId) {
+    const idx = sid.startsWith("assistant:") ? Number(sid.slice(10)) : -1
+    closeAllModals()
+    messageMenu = {
+      open: true, kind: "assistant", index: idx, blockId: String(hit?.blockId || ""), selectId: sid, selected: 0,
+      options: ["Copy answer", "Reload answer", ...(hit?.blockId ? ["Toggle expand/collapse"] : [])],
+    }
+  }
+}
+
+function applyMessageMenuSelection() {
+  const choice = messageMenu.options[messageMenu.selected]
+  const { kind, index, blockId } = messageMenu
+  messageMenu.open = false
+  if (!choice) { frame(); return }
+
+  if (kind === "queued") {
+    const qText = queuedPrompts[index]
+    if (qText === undefined) { frame(); return }
+    if (choice === "Steer / Send now") {
+      queuedPrompts.splice(index, 1)
+      queuedKinds.splice(index, 1)
+      syncQueuedState()
+      if (state.thinking?.active) interruptTurn()
+      submit(qText)
+      return
+    }
+    if (choice === "Edit in composer") {
+      queuedPrompts.splice(index, 1)
+      queuedKinds.splice(index, 1)
+      syncQueuedState()
+      state = setComposer(state, qText)
+      state = setFocus(state, "composer")
+      state = setNotice(state, "editing queued prompt")
+      frame()
+      return
+    }
+    if (choice === "Delete from queue") {
+      queuedPrompts.splice(index, 1)
+      queuedKinds.splice(index, 1)
+      syncQueuedState()
+      state = setNotice(state, "deleted from queue")
+      frame()
+      return
+    }
+  }
+
+  if (kind === "user") {
+    const msgs = [...(state.messages || [])]
+    const msg = msgs[index]
+    if (!msg) { frame(); return }
+    const text = String(msg.text ?? "")
+    if (choice === "Revert to here") {
+      state = setMessages(state, msgs.slice(0, index))
+      state = setBlocks(state, sessionID, [])
+      if (sessionID) {
+        try { promptTransport("POST", `/api/session/${sessionID}/revert`, undefined) } catch {}
+      }
+      state = setNotice(state, "reverted transcript")
+      frame()
+      return
+    }
+    if (choice === "Edit & Steer") {
+      state = setComposer(state, text)
+      state = setFocus(state, "composer")
+      state = setNotice(state, "loaded message into composer")
+      frame()
+      return
+    }
+    if (choice === "Queue") {
+      queuedPrompts.push(text)
+      queuedKinds.push("prompt")
+      syncQueuedState()
+      state = setNotice(state, `queued (#${queuedPrompts.length})`)
+      frame()
+      return
+    }
+    if (choice === "Delete") {
+      const hasReplyAfter = msgs.slice(index + 1).some((m) => m.role === "assistant")
+      if (hasReplyAfter) {
+        state = setNotice(state, "already answered — use Revert to here")
+      } else {
+        msgs.splice(index, 1)
+        state = setMessages(state, msgs)
+        state = setNotice(state, "deleted message")
+      }
+      frame()
+      return
+    }
+    if (choice === "Copy") {
+      copySelection()
+      return
+    }
+  }
+
+  if (kind === "assistant") {
+    if (choice === "Copy answer") {
+      copySelection()
+      return
+    }
+    if (choice === "Reload answer") {
+      const msgs = [...(state.messages || [])]
+      let promptToReload = ""
+      let cutAt = msgs.length
+      if (index >= 0 && index < msgs.length) {
+        cutAt = index
+        for (let i = index - 1; i >= 0; i -= 1) {
+          if (msgs[i]?.role === "user") { promptToReload = messageText(msgs[i]); break }
+        }
+      } else {
+        for (let i = msgs.length - 1; i >= 0; i -= 1) {
+          if (msgs[i]?.role === "user") { promptToReload = messageText(msgs[i]); break }
+        }
+      }
+      if (!promptToReload) {
+        state = setNotice(state, "no user prompt to reload")
+        frame()
+        return
+      }
+      if (index >= 0) state = setMessages(state, msgs.slice(0, cutAt))
+      state = setBlocks(state, sessionID, [])
+      liveParts = new Map()
+      if (state.thinking?.active) interruptTurn()
+      submit(promptToReload)
+      state = setNotice(state, "reloading answer…")
+      frame()
+      return
+    }
+    if (choice === "Toggle expand/collapse" && blockId) {
+      state = selectBlock(state, blockId)
+      state = widgets.transcript.handleKey("r", state)
+      frame()
+    }
+  }
+}
+
+function handleMessageMenuChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { messageMenu.open = false; frame(); return }
+  if (ch === "c" || ch === "C") {
+    messageMenu.open = false
+    copySelection()
+    return
+  }
+  if (ch === "\r" || ch === "\n") { applyMessageMenuSelection(); return }
+}
+
+function openSettings() {
+  closeAllModals()
+  settingsOpen = true
+  settingsSection = 0
+  settingsSelected = 0
+  settingsQuery = ""
+  frame()
+}
+
+function openHelpModal() {
+  closeAllModals()
+  helpModal = { open: true, selected: 0, query: "" }
+  state = setNotice(state, `${SLASH_COMMANDS.length} commands · type to filter`)
+  frame()
+}
+
+function handleSettingsChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { settingsOpen = false; frame(); return }
+  // tab / shift+tab cycle sections. Simple tab forward.
+  if (code === 9 || ch === "\t") {
+    settingsSection = (settingsSection + 1) % SETTINGS_SECTIONS.length
+    settingsSelected = 0
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") { settingsQuery = settingsQuery.slice(0, -1); frame(); return }
+  const section = SETTINGS_SECTIONS[settingsSection] || "General"
+  const rows = settingsRows(state, section, {
+    sidebarHidden,
+    engineLabel: "OpenCode 2.1.2",
+    limitlessState: getLimitlessState(),
+    turboActive: Boolean(turbo.active),
+  })
+  if (ch === "\r" || ch === "\n") {
+    const visible = settingsQuery ? rows.filter((r) => `${r.label}`.toLowerCase().includes(settingsQuery.toLowerCase())) : rows
+    const row = visible[settingsSelected]
+    if (row?.action === "theme") {
+      openThemePicker()
+      return
+    }
+    if (row?.action?.startsWith("status:")) {
+      state = toggleStatus(state, row.action.slice("status:".length))
+    }
+    frame()
+    return
+  }
+  if (ch >= " ") { settingsQuery += ch; settingsSelected = 0; frame(); return }
+  frame()
+}
+
+function handleHelpModalChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { helpModal.open = false; frame(); return }
+  if (ch === "\u007f" || ch === "\b") { helpModal.query = helpModal.query.slice(0, -1); helpModal.selected = 0; frame(); return }
+  if (ch === "\r" || ch === "\n") {
+    const entry = buildHelpRows(helpModal.query)[helpModal.selected]
+    helpModal.open = false
+    if (entry?.command) {
+      state = setComposer(state, `/${entry.command} `)
+      state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+      state = setNotice(state, `/${entry.command} · press enter to run`)
+    }
+    frame()
+    return
+  }
+  if (ch >= " ") { helpModal.query += ch; helpModal.selected = 0; frame() }
+}
+
+// --- Dimensions and repaint ----------------------------------------------
+function terminalSize() {
+  // Kitty can report 0 columns to node while unfocused; read the controlling
+  // pty directly so the frame always fills the actual window.
+  try {
+    const tty = fs.readlinkSync("/proc/self/fd/1")
+    if (tty.startsWith("/dev/pts/") || tty.startsWith("/dev/tty")) {
+      const out = execFileSync("stty", ["-F", tty, "size"], {
+        encoding: "utf8", stdio: ["ignore", "pipe", "ignore"], timeout: 2000,
+      }).trim()
+      const [r, c] = out.split(/\s+/).map(Number)
+      if (Number.isFinite(r) && Number.isFinite(c) && c > 0 && r > 0) return { cols: c, rows: r }
+    }
+  } catch {}
+  return {
+    cols: Number(process.stdout.columns) || 0,
+    rows: Number(process.stdout.rows) || 0,
+  }
+}
+
+function dimensions() {
+  const { cols, rows } = terminalSize()
+  return {
+    width: cols > 0 ? Math.max(40, Math.min(240, cols)) : 86,
+    height: rows > 0 ? Math.max(12, Math.min(80, rows)) : 22,
+  }
+}
+
+/**
+ * Place the full-resolution PNG behind the transcript region. The cursor is
+ * moved to the region origin; C=1 in the APC keeps it there for the text pass.
+ * A size change re-places (and replaces) the same image/placement id.
+ */
+function paintBackdropImage(regions, sizeKey = "") {
+  if (!NATIVE_BACKDROP) return false
+  const rect = regions?.transcript
+  if (!rect || rect.w <= 0 || rect.h <= 0) return false
+  const key = sizeKey || `${rect.x},${rect.y},${rect.w},${rect.h}`
+  if (backdropImageSent && key === backdropImageSize) return false
+  try {
+    const seq = kittyImageSequence({ cols: rect.w, rows: rect.h })
+    process.stdout.write(`\x1b[${rect.y + 1};${rect.x + 1}H${seq}`)
+    backdropImageSent = true
+    backdropImageSize = key
+    return true
+  } catch {
+    // Missing or unreadable PNG: the dim ANSI watermark still works.
+    state = { ...state, nativeBackdrop: false }
+    return false
+  }
+}
+
+/** Delete the image on exit so it cannot linger in kitty's scrollback. */
+function clearBackdropImage() {
+  if (!NATIVE_BACKDROP || !backdropImageSent) return
+  try {
+    fs.writeSync(1, kittyImageSequence({ delete: true }))
+  } catch {}
+  backdropImageSent = false
+}
+
+function frame() {
+  if (inputTestMode) return
+  const { width, height } = dimensions()
+  const size = `${width}x${height}`
+  const base = computeRegions(width, height)
+  if (sidebarHidden) { base.rightPanel = null; base.divider = null }
+  const regions = turboRenderRegions(base)
+  const grid = new Grid(width, height)
+  renderAll(widgets, grid, regions, overlayState(state))
+  drawOverlays(grid, regions)
+  paintTurboButton(grid, regions)
+  paintLimitlessTile(grid, regions)
+  if (size !== previousSize) {
+    write("\x1b[2J\x1b[H")
+    previousSize = size
+    previousGrid = null
+    // ED 2 clears placements too, so re-place after every screen clear.
+    backdropImageSize = ""
+    paintBackdropImage(regions, size)
+  }
+  const rows = grid.diff(previousGrid)
+  if (rows.length) write(grid.toANSI(rows))
+  previousGrid = grid
+}
+
+// --- Input parsing --------------------------------------------------------
+const NAMED_KEYS = {
+  A: "up", B: "down", C: "right", D: "left",
+  "5~": "pageup", "6~": "pagedown", "3~": "delete", H: "home", F: "end",
+  Z: "shift+tab", Q: "f2", "12~": "f2",
+}
+
+function handleNamed(name) {
+  if (handleOverlayNamed(name)) return
+  if (name === "shift+tab") {
+    const next = cycleAgentName(state.agent, agentPicker.agents)
+    state = setAgent(state, next)
+    state = setNotice(state, `agent → ${next}`)
+    frame()
+    return
+  }
+  if (name === "f2") {
+    openAgentPicker()
+    return
+  }
+  if (slashActive()) {
+    if (name === "up" || name === "down") {
+      state = widgets.slashOverlay.handleKey(name, state)
+    } else if (name === "home" || name === "end") {
+      state = setSlash(state, { selected: name === "home" ? 0 : Math.max(0, filterSlash(slashQuery()).length - 1) })
+    } else {
+      // Text editing still works while the command list is open.
+      state = widgets.composer.handleKey(name, state)
+      syncSlashDraft()
+    }
+    frame()
+    return
+  }
+  switch (name) {
+    case "left":
+    case "right":
+      // Arrows move the caret inside the prompt. Tab navigation stays on
+      // ctrl+n / ctrl+p and mouse clicks, so editing cannot switch sessions.
+      if (state.focus === "composer") {
+        state = widgets.composer.handleKey(name, state)
+      } else {
+        state = widgets.tabBar.handleKey(name, state)
+        switchTab(state.activeTab)
+      }
+      break
+    case "up":
+    case "down":
+      if (state.focus === "composer" && !String(state.composer ?? "").includes("\n") && promptHistory.length
+          && ((name === "up" && (!state.composer || historyIndex >= 0))
+              || (name === "down" && historyIndex >= 0))) {
+        if (name === "up") {
+          if (historyIndex === -1) {
+            historyDraft = state.composer
+            historyIndex = promptHistory.length - 1
+          } else {
+            historyIndex = Math.max(0, historyIndex - 1)
+          }
+          state = setComposer(state, promptHistory[historyIndex])
+        } else {
+          historyIndex += 1
+          if (historyIndex >= promptHistory.length) {
+            historyIndex = -1
+            state = setComposer(state, historyDraft)
+          } else {
+            state = setComposer(state, promptHistory[historyIndex])
+          }
+        }
+        break
+      }
+      if (state.focus === "mcp") {
+        state = widgets.mcpPanel.handleKey(name, state)
+      } else {
+        // Selects a reasoning/tool card when one exists, otherwise scrolls.
+        state = setFocus(state, "transcript")
+        state = widgets.transcript.handleKey(name, state)
+      }
+      break
+    case "pageup":
+    case "pagedown":
+      if (state.focus === "composer" && widgets.composer.wrapRows.length > widgets.composer.visibleRows) {
+        state = widgets.composer.handleKey(name, state)
+      } else {
+        const delta = name === "pageup" ? 1 : -1
+        state = scrollTranscript(state,
+          delta * Math.max(1, widgets.transcript.rect?.h - 1 || 10), widgets.transcript.maxScroll)
+      }
+      break
+    case "delete":
+    case "home":
+    case "end":
+      state = widgets.composer.handleKey(name, state)
+      break
+    default:
+      return
+  }
+  frame()
+}
+
+/**
+ * Route one SGR mouse event. `motion` marks a 1003 drag report; `released`
+ * marks the `m` terminator. Wheel ticks are converted into whole lines by the
+ * transcript's accumulator so a trackpad never pages by accident.
+ */
+function handleMouse(button, x, y, { motion = false, released = false, shift = false } = {}) {
+  const { width, height } = dimensions()
+  // Mirror frame()/renderFrameForTests(): hidden sidebar and turbo tile must
+  // change hit-testing exactly as they change painting.
+  const base = computeRegions(width, height)
+  if (sidebarHidden) { base.rightPanel = null; base.divider = null }
+  const regions = turboRenderRegions(base)
+  applyLimitlessRegions(regions)
+  const mx = Math.max(0, x - 1)
+  const my = Math.max(0, y - 1)
+
+  if (button === 64 || button === 65) {
+    const delta = button === 64 ? WHEEL_DIVISOR : -WHEEL_DIVISOR
+    if (widgets.composer.hitTest(mx, my) && widgets.composer.hasOverflow()) {
+      const maxScroll = Math.max(0, widgets.composer.wrapRows.length - widgets.composer.visibleRows)
+      widgets.composer.scroll = Math.max(0, Math.min(maxScroll, (widgets.composer.scroll || 0) + delta))
+    } else {
+      const lines = widgets.transcript.wheel(delta)
+      if (lines) state = scrollTranscript(state, lines, widgets.transcript.maxScroll)
+    }
+    frame()
+    return
+  }
+  if (motion || released) {
+    if (!dragActive) {
+      if (motion && !released) updateTabHover(mx, my)
+      return
+    }
+    if (released) {
+      widgets.transcript.endDrag()
+      dragActive = false
+    } else {
+      const lines = widgets.transcript.dragTo(my)
+      if (lines) state = scrollTranscript(state, lines, widgets.transcript.maxScroll)
+    }
+    frame()
+    return
+  }
+  if (button !== 0 && button !== 2) return
+
+  if (dialogHit && Array.isArray(dialogHit.optionRects)) {
+    const hitOpt = dialogHit.optionRects.find((r) => mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h)
+    if (hitOpt) {
+      if (turboModal.open) {
+        turboModal.selected = hitOpt.index
+        if (hitOpt.id === "yes") activateTurbo()
+        else cancelTurbo()
+      } else if (permissionPrompt.open) {
+        permissionPrompt.selected = hitOpt.index
+        if (hitOpt.id === "reject") { permissionPrompt.rejectMode = true; frame() }
+        else replyPermission(hitOpt.id)
+      } else if (questionPrompt.open) {
+        questionPrompt.selected = hitOpt.index
+        if (questionPrompt.question?.multiple) {
+          questionPrompt.checked[hitOpt.index] = !questionPrompt.checked[hitOpt.index]
+          frame()
+        } else {
+          submitQuestion()
+        }
+      }
+      return
+    }
+  }
+  if (hitTestLimitless(mx, my, { ...regions, status: regions.statusFull || regions.status })) { handleLimitlessClick(); frame(); return }
+  // hitTestTurbo() derives its rect from regions.status; paint uses the
+  // untrimmed statusFull, so pass that or the tile moves under the cursor.
+  if (hitTestTurbo(mx, my, { ...regions, status: regions.statusFull || regions.status })) { handleTurboClick(); frame(); return }
+  if (overlayRect && mx >= overlayRect.x && mx < overlayRect.x + overlayRect.w
+      && my >= overlayRect.y && my < overlayRect.y + overlayRect.h) {
+    const row = my - overlayRect.y - 1
+    if (row >= 0) {
+      if (palette.open) {
+        palette.selected = overlayStart + row
+        runPaletteSelection()
+      } else if (picker.open) {
+        picker.selected = overlayStart + row
+        applyModelSelection()
+      } else if (effortPicker.open) {
+        effortPicker.selected = overlayStart + row
+        applyEffortSelection()
+      } else if (themePicker.open) {
+        themePicker.selected = overlayStart + row
+        applyThemeSelection()
+      } else if (agentPicker.open) {
+        agentPicker.selected = overlayStart + row
+        applyAgentSelection()
+      } else if (modePicker.open) {
+        modePicker.selected = overlayStart + row
+        applyModeSelection()
+      } else if (sessionPicker.open) {
+        sessionPicker.selected = overlayStart + row
+        applySessionSelection()
+      } else if (mcpModal.open && mcpModal.add) {
+        mcpModal.addStep = Math.max(0, Math.min(2, row))
+        handleMcpModalChar("\r")
+      } else if (mcpModal.open) {
+        mcpModal.selected = overlayStart + row
+        handleMcpModalChar("\r")
+      } else if (helpModal.open) {
+        helpModal.selected = overlayStart + row
+        handleHelpModalChar("\r")
+      } else if (messageMenu.open) {
+        messageMenu.selected = overlayStart + row
+        applyMessageMenuSelection()
+      }
+      frame()
+      return
+    }
+  }
+  const hit = hitTestAll(widgets, regions, mx, my)
+  if (!hit) return
+  switch (hit.widget) {
+    case "notificationClose":
+      state = dismissNotification(state, hit.id)
+      frame()
+      break
+    case "sectionClose":
+      widgets.mcpPanel.toggleSection(hit.section)
+      state = setNotice(state, `${hit.section} section ${widgets.mcpPanel.closed[hit.section] ? "closed" : "open"}`)
+      break
+    case "tab":
+      switchTab(hit.index)
+      break
+    case "tabClose":
+      closeTab(hit.index)
+      break
+    case "new":
+      newSession()
+      break
+    case "mcp":
+      if (hit.index >= 0) {
+        state = selectMCP(state, hit.index)
+        state = setFocus(state, "mcp")
+      }
+      break
+    case "slash":
+      state = setSlash(state, { selected: hit.index })
+      break
+    case "composer":
+      state = setFocus(state, "composer")
+      break
+    case "transcript":
+      state = setFocus(state, "transcript")
+      if (hit.jumpLatest) {
+        state = setTranscriptScroll(state, 0)
+        state = setNotice(state, "jumped to latest")
+      } else if (hit.scrollbar) {
+        // A press on the scrollbar lane never selects text.
+        const lines = widgets.transcript.beginDrag(my, state.scroll)
+        if (lines) state = scrollTranscript(state, lines, widgets.transcript.maxScroll)
+        dragActive = Boolean(widgets.transcript.drag)
+      } else if (hit.selectId) {
+        state = shift ? extendSelection(state, hit.selectId) : beginSelection(state, hit.selectId)
+        if (hit.blockId) state = selectBlock(state, hit.blockId)
+        if (!shift) openMessageMenu(hit)
+      }
+      break
+    case "status":
+      if (hit.name === "Theme") openThemePicker()
+      else if (hit.name === "Tools") openMcpModal()
+      break
+    default:
+      break
+  }
+  frame()
+}
+
+function quit() {
+  if (inputTestMode || TEST_MODE) return
+  // Never call stopThinking() here: it shifts a queued prompt and POSTs it
+  // immediately before process.exit(0).
+  if (thinkTimer) clearInterval(thinkTimer)
+  if (replyTimer) clearInterval(replyTimer)
+  thinkTimer = null
+  replyTimer = null
+  queuedPrompts.length = 0
+  queuedKinds.length = 0
+  syncQueuedState()
+  if (isTTY) process.stdin.setRawMode(false)
+  write("\x1b[0m\x1b[?25h\x1b[?1002l\x1b[?1003l\x1b[?1015l\x1b[?1006l\x1b[?2004l")
+  process.exit(0)
+}
+
+function slashActive() {
+  // Derive the menu from the draft itself. A stale `slash.open` flag left
+  // behind by a command must never swallow Enter for an ordinary message.
+  // An accepted command stays in the composer as a draft: the next Enter
+  // sends it rather than accepting the command a second time. A slash draft
+  // with no matching command is ordinary text and must also send.
+  return isSlashDraft(state.composer)
+    && state.slash.accepted !== true
+    && filterSlash(slashQuery()).length > 0
+}
+
+function currentAtMentions() {
+  const token = atMentionQuery(state.composer, state.cursor)
+  if (!token) return []
+  if (!mentionMenu.files.length && !inputTestMode) {
+    mentionMenu.files = collectWorkspaceFiles(process.cwd())
+  }
+  return filterAtMentions(token.query, { files: mentionMenu.files, agents: agentPicker.agents })
+}
+
+function applySelectedMention() {
+  const match = currentAtMentions()[mentionMenu.selected]
+  if (!match) return false
+  const next = applyAtMention(state.composer, state.cursor, match)
+  state = { ...state, composer: next.composer, cursor: next.cursor }
+  mentionMenu.open = false
+  mentionMenu.selected = 0
+  frame()
+  return true
+}
+
+function runShellCommand(cmd) {
+  const command = String(cmd ?? "").trim()
+  shellMode = false
+  state = setComposer(state, "")
+  if (!command) { frame(); return }
+  let output = ""
+  let status = "completed"
+  try {
+    output = String(shellRunner(command) ?? "").trimEnd()
+  } catch (err) {
+    status = "error"
+    output = String(err?.stderr || err?.stdout || err?.message || "command failed").trimEnd()
+  }
+  const block = {
+    id: `shell_${Date.now()}`,
+    kind: "tool",
+    name: "bash",
+    status,
+    input: { command },
+    output: output || "(no output)",
+  }
+  state = appendBlock(state, block)
+  state = setNotice(state, status === "error" ? `shell failed: ${command}` : `shell: ${command}`)
+  frame()
+}
+
+function interruptTurn() {
+  if (!state.thinking?.active) return false
+  if (sessionID) {
+    try { promptTransport("POST", `/api/session/${sessionID}/abort`, undefined) } catch {}
+  }
+  stopThinking()
+  state = setNotice(state, "interrupted")
+  frame()
+  return true
+}
+
+function compactSession() {
+  let notice = "no engine session to compact"
+  if (sessionID) {
+    try {
+      promptTransport("POST", `/api/session/${sessionID}/compact`, undefined)
+      notice = "context compaction requested"
+    } catch (error) {
+      notice = `compact failed: ${String(error?.message || "unknown").slice(0, 80)}`
+    }
+  }
+  state = setNotice(state, notice)
+  frame()
+}
+
+function undoTurn() {
+  const msgs = [...(state.messages || [])]
+  if (!msgs.length) { state = setNotice(state, "nothing to undo"); frame(); return }
+  const removed = msgs.pop()
+  undoneStack.push(removed)
+  state = setMessages(state, msgs)
+  let notice = "undid last message"
+  if (sessionID) {
+    try { promptTransport("POST", `/api/session/${sessionID}/revert`, undefined) }
+    catch (error) { notice = `undo failed: ${String(error?.message || "unknown").slice(0, 80)}` }
+  }
+  state = setNotice(state, notice)
+  frame()
+}
+
+function redoTurn() {
+  const restored = undoneStack.pop()
+  if (!restored) { state = setNotice(state, "nothing to redo"); frame(); return }
+  state = appendMessage(state, restored)
+  if (sessionID) {
+    try { promptTransport("POST", `/api/session/${sessionID}/unrevert`, undefined) } catch {}
+  }
+  state = setNotice(state, "redid message")
+  frame()
+}
+
+function messageFullText(m) {
+  const parts = [String(m?.text ?? "")]
+  for (const block of (Array.isArray(m?.blocks) ? m.blocks : [])) parts.push(blockText(block))
+  return parts.filter((part) => part.trim()).join("\n\n")
+}
+
+function exportSession() {
+  const lines = (state.messages || []).map((m) => `## ${m.role || "message"}\n\n${messageFullText(m)}`)
+  const md = `# StealthCode Session ${sessionID || "local"}\n\n${lines.join("\n\n")}\n`
+  if (!inputTestMode) {
+    try { copyToClipboard(md) } catch {}
+  }
+  state = setNotice(state, `exported ${lines.length} messages to clipboard`)
+  frame()
+}
+
+function shareSession() {
+  if (!sessionID) { state = setNotice(state, "no active session to share"); frame(); return }
+  try {
+    const res = promptTransport("POST", `/api/session/${sessionID}/share`, undefined)
+    const url = res?.data?.url || res?.url || `session://${sessionID}`
+    state = setNotice(state, `shared: ${url}`)
+  } catch {
+    state = setNotice(state, "share unavailable on current engine")
+  }
+  frame()
+}
+
+function unshareSession() {
+  if (!sessionID) { state = setNotice(state, "no active session"); frame(); return }
+  try {
+    promptTransport("DELETE", `/api/session/${sessionID}/share`, undefined)
+    state = setNotice(state, "session unshared")
+  } catch {
+    state = setNotice(state, "unshare unavailable on current engine")
+  }
+  frame()
+}
+
+function renameActiveSession(title) {
+  const nextTitle = String(title ?? "").trim()
+  if (!nextTitle) { openSessionPicker(); sessionPicker.renameMode = true; frame(); return }
+  if (sessionID) {
+    try { promptTransport("PATCH", `/api/session/${sessionID}`, { title: nextTitle }) } catch {}
+  }
+  sessions = sessions.map((s) => (s.id === sessionID ? { ...s, title: nextTitle } : s))
+  state = setPanelTitle(state, `${nextTitle} review`)
+  state = setNotice(state, `renamed → ${nextTitle}`)
+  frame()
+}
+
+function handleSessionSlashSubmit(prompt) {
+  const trimmed = String(prompt ?? "").trim()
+  if (!trimmed.startsWith("/")) return false
+  const [cmd, ...rest] = trimmed.slice(1).split(/\s+/)
+  const arg = rest.join(" ")
+  switch (cmd.toLowerCase()) {
+    case "ask":
+      state = setComposer(state, "")
+      queueFollowUp(arg || "/ask", "ask")
+      return true
+    case "mode": {
+      const mode = arg.trim().toLowerCase()
+      const entry = MODE_ENTRIES.find((m) => m.id.toLowerCase() === mode || m.label.toLowerCase() === mode)
+      state = setComposer(state, "")
+      if (entry) {
+        state = applyMode(state, entry)
+        notify(`mode → ${entry.label}`, entry.group === "permission" ? "warning" : "success")
+      } else notify("usage: /mode ask|auto|always|reject|Build|Plan", "warning")
+      return true
+    }
+    case "compact":
+      state = setComposer(state, ""); compactSession(); return true
+    case "undo":
+      state = setComposer(state, ""); undoTurn(); return true
+    case "redo":
+      state = setComposer(state, ""); redoTurn(); return true
+    case "export":
+      state = setComposer(state, ""); exportSession(); return true
+    case "share":
+      state = setComposer(state, ""); shareSession(); return true
+    case "unshare":
+      state = setComposer(state, ""); unshareSession(); return true
+    case "rename":
+      state = setComposer(state, ""); renameActiveSession(arg); return true
+    case "diff":
+      state = setComposer(state, ""); openDiffViewer(); return true
+    default:
+      return false
+  }
+}
+
+function openDiffViewer() {
+  let files = injectedDiff
+  if (!files) {
+    try {
+      const raw = execSync("git diff HEAD", { cwd: process.cwd(), encoding: "utf8", timeout: 5000 })
+      files = parseUnifiedDiff(raw)
+    } catch {
+      files = []
+    }
+  }
+  closeAllModals()
+  diffViewer = createDiffState(files)
+  state = setNotice(state, `diff viewer · ${diffViewer.files.length} files`)
+  frame()
+}
+
+function handleDiffViewerChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27 || ch === "q" || ch === "Q") {
+    diffViewer = closedDiffState()
+    frame()
+    return
+  }
+  const files = diffViewer.files || []
+  const currentFile = files[diffViewer.selectedFile]
+  switch (ch) {
+    case "b": diffViewer.showTree = !diffViewer.showTree; break
+    case "v": diffViewer.mode = diffViewer.mode === "unified" ? "split" : "unified"; break
+    case "f": diffViewer.fullscreen = !diffViewer.fullscreen; break
+    case "n":
+      if (files.length) {
+        diffViewer.selectedFile = Math.min(files.length - 1, diffViewer.selectedFile + 1)
+        diffViewer.scroll = 0
+      }
+      break
+    case "p":
+      if (files.length) {
+        diffViewer.selectedFile = Math.max(0, diffViewer.selectedFile - 1)
+        diffViewer.scroll = 0
+      }
+      break
+    case "]":
+      diffViewer.scroll += 8
+      break
+    case "[":
+      diffViewer.scroll = Math.max(0, diffViewer.scroll - 8)
+      break
+    case "m":
+      if (currentFile) {
+        if (diffViewer.reviewed.has(currentFile.file)) diffViewer.reviewed.delete(currentFile.file)
+        else diffViewer.reviewed.add(currentFile.file)
+      }
+      break
+    default:
+      return
+  }
+  frame()
+}
+
+function updateFindMatches() {
+  const q = String(findBar.query ?? "").trim().toLowerCase()
+  if (!q) { findBar.matches = []; findBar.index = 0; return }
+  const hits = []
+  ;(state.messages || []).forEach((m, idx) => {
+    const text = messageFullText(m)
+    if (text.toLowerCase().includes(q)) {
+      hits.push({ idx, preview: `[${m.role}] ${text.replace(/\s+/g, " ").slice(0, 64)}` })
+    }
+  })
+  findBar.matches = hits
+  findBar.index = Math.min(findBar.index, Math.max(0, hits.length - 1))
+}
+
+function openFindBar() {
+  closeAllModals()
+  findBar = { open: true, query: "", matches: [], index: 0 }
+  state = setNotice(state, "find in transcript · type query · esc close")
+  frame()
+}
+
+function handleFindBarChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 27) { findBar.open = false; frame(); return }
+  if (ch === "\r" || ch === "\n") {
+    if (findBar.matches.length) {
+      findBar.index = (findBar.index + 1) % findBar.matches.length
+      state = scrollTranscript(state, 1, widgets.transcript.maxScroll)
+    }
+    frame()
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    findBar.query = findBar.query.slice(0, -1)
+    updateFindMatches()
+    frame()
+    return
+  }
+  if (ch >= " ") {
+    findBar.query += ch
+    updateFindMatches()
+    frame()
+  }
+}
+
+function handleLeaderChar(ch) {
+  leaderPending = false
+  if (ch === "s" || ch === "S") { openSettings(); return }
+  if (ch === "k" || ch === "K") {
+    state = clearNotifications(state)
+    state = setNotice(state, "notifications cleared")
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") {
+    const draft = String(state.composer ?? "").trim()
+    if (draft) {
+      queuedPrompts.push(draft)
+      queuedKinds.push("prompt")
+      syncQueuedState()
+      state = setComposer(state, "")
+      state = setNotice(state, `queued (#${queuedPrompts.length}) — click to steer or delete`)
+    }
+    frame()
+    return
+  }
+  switch (ch.toLowerCase()) {
+    case "n": newSession(); frame(); break
+    case "l": openSessionPicker(); break
+    case "m": openModelPicker(); break
+    case "p": openModePicker(); break
+    case "b":
+      sidebarHidden = !sidebarHidden
+      state = setNotice(state, sidebarHidden ? "sidebar hidden" : "sidebar visible")
+      frame()
+      break
+    case "f": openFindBar(); break
+    case "c": compactSession(); break
+    case "u": undoTurn(); break
+    case "r": redoTurn(); break
+    case "d": openDiffViewer(); break
+    default:
+      state = setNotice(state, "")
+      frame()
+      break
+  }
+}
+
+function syncSlashDraft() {
+  const draft = slashQueryFromComposer(state.composer)
+  if (draft === null) {
+    state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+  } else if (state.slash.accepted) {
+    state = setSlash(state, { open: false, query: draft, selected: 0, accepted: true })
+  } else {
+    state = setSlash(state, { open: true, query: draft, selected: 0, accepted: false })
+  }
+  const mention = atMentionQuery(state.composer, state.cursor)
+  if (mention && !shellMode) {
+    if (!mentionMenu.dismissed) {
+      mentionMenu.open = true
+      mentionMenu.selected = 0
+    }
+  } else {
+    mentionMenu.open = false
+    mentionMenu.dismissed = false
+    mentionMenu.selected = 0
+  }
+}
+
+function handleChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (code === 3) {
+    if (anyModalOpen() || permissionPrompt.open || questionPrompt.open) {
+      state = setNotice(state, "close the dialog first")
+    } else if (state.focus === "composer" && state.composer) {
+      state = setComposer(state, "")
+      state = setNotice(state, "input cleared")
+    } else if (state.focus !== "composer") {
+      quit()
+    } else {
+      state = setNotice(state, "press ctrl+c again to quit")
+    }
+    frame()
+    return
+  }
+  if (code === 12) {
+    // ctrl+l clears the whole composer, not the transcript.
+    state = setComposer(state, "")
+    state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+    notificationSeq = 0
+    syncSlashDraft()
+    notify("input cleared", "info")
+    return
+  }
+  if (leaderPending) { handleLeaderChar(ch); return }
+  if (code === 24 && !anyModalOpen() && !permissionPrompt.open && !questionPrompt.open) {
+    leaderPending = true
+    state = setNotice(state, "leader (ctrl+x): n new · l sessions · m model · p mode · s settings · k clear notes · b sidebar · f find · c compact · u/r undo/redo · ⏎ queue · ctrl+l clear input")
+    frame()
+    return
+  }
+  if (permissionPrompt.open) { handlePermissionChar(ch); return }
+  if (questionPrompt.open) { handleQuestionChar(ch); return }
+  if (turboModal.open) { handleTurboChar(ch); return }
+  // ctrl+t toggles LIMITLESS; ctrl+g stays TURBO-only.
+  if (code === 20) { handleLimitlessClick(); return }
+  // ctrl+g and alt+t toggle turbo without needing the mouse.
+  if (code === 7) { handleTurboClick(); return }
+  // ctrl+p owns the command palette; tab navigation stays on ctrl+n.
+  if (code === 16) { togglePalette(); return }
+  if (palette.open) { handlePaletteChar(ch); return }
+  if (picker.open) { handlePickerChar(ch); return }
+  if (effortPicker.open) { handleEffortPickerChar(ch); return }
+  if (themePicker.open) { handleThemePickerChar(ch); return }
+  if (agentPicker.open) { handleAgentPickerChar(ch); return }
+  if (modePicker.open) { handleModePickerChar(ch); return }
+  if (sessionPicker.open) { handleSessionPickerChar(ch); return }
+  if (mcpModal.open) { handleMcpModalChar(ch); return }
+  if (helpModal.open) { handleHelpModalChar(ch); return }
+  if (settingsOpen) { handleSettingsChar(ch); return }
+  if (messageMenu.open) { handleMessageMenuChar(ch); return }
+  if (diffViewer.open) { handleDiffViewerChar(ch); return }
+  if (findBar.open) { handleFindBarChar(ch); return }
+  if ((ch === "d" || ch === "D") && !state.composer && !slashActive() && !shellMode && state.focus !== "composer") { openDiffViewer(); return }
+  if ((ch === "q" || ch === "Q") && !state.composer && !slashActive() && !shellMode && state.focus !== "composer") { quit(); return }
+  if (code === 27) {
+    if (mentionMenu.open) {
+      mentionMenu.open = false
+      mentionMenu.dismissed = true
+      frame()
+      return
+    }
+    if (shellMode) {
+      shellMode = false
+      state = setNotice(state, "shell mode exited")
+      frame()
+      return
+    }
+    if (slashActive()) {
+      state = setComposer(state, "")
+      state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+      frame()
+      return
+    }
+    if (state.thinking?.active) {
+      const now = Date.now()
+      if (now - lastEscAt <= DOUBLE_ESC_MS) {
+        lastEscAt = 0
+        interruptTurn()
+      } else {
+        lastEscAt = now
+        state = setNotice(state, "press esc again to interrupt")
+        frame()
+      }
+    }
+    return
+  }
+  if (code === 14) { state = widgets.tabBar.handleKey("ctrl+n", state); switchTab(state.activeTab); frame(); return }
+  if ((ch === "r" || ch === "R") && state.focus === "transcript" && state.selectedBlockId && !state.composer) {
+    state = widgets.transcript.handleKey("r", state)
+    frame()
+    return
+  }
+  if (ch === "\r" || ch === "\n") {
+    // Raw mode sends CR for Enter and LF for Shift+Enter. Piped input sends
+    // LF, so only a TTY treats LF as a newline instead of a submit.
+    if (ch === "\n" && isTTY) {
+      state = insertComposerLocal("\n")
+      syncSlashDraft()
+      frame()
+      return
+    }
+    // `/effort <variant>` is a direct command, not an engine prompt. A bare
+    // `/effort` falls through to runSlash(), which opens the picker.
+    const effortDraft = effortDraftValue(state.composer)
+    if (effortDraft !== undefined) {
+      const variant = EFFORT_VARIANTS.find((entry) => entry.toLowerCase() === effortDraft.toLowerCase())
+      if (!effortDraft) runSlash()
+      else if (variant) {
+        state = setComposer(state, "")
+        state = setSlash(state, { open: false, query: "", selected: 0, accepted: false })
+        applyEffortSelection(variant)
+      }
+      else {
+        state = setNotice(state, `unknown effort: ${effortDraft}`)
+        state = setComposer(state, "")
+        frame()
+      }
+      return
+    }
+    if (mentionMenu.open && applySelectedMention()) return
+    if (shellMode) {
+      runShellCommand(state.composer)
+      return
+    }
+    // An accepted slash draft should execute on the same Enter, not require
+    // a second one.
+    if (state.slash.accepted && isSlashDraft(state.composer)) {
+      submit(state.composer)
+      return
+    }
+    if (slashActive()) {
+      runSlash()
+      return
+    }
+    if (state.focus === "transcript" && state.selectedBlockId && !state.composer) {
+      state = widgets.transcript.handleKey("enter", state)
+      frame()
+      return
+    }
+    // Enter always submits the exact draft when no command menu is open.
+    submit(state.composer)
+    return
+  }
+  if (ch === "\u007f" || ch === "\b") {
+    if (shellMode && !state.composer) {
+      shellMode = false
+      state = setNotice(state, "shell mode exited")
+      frame()
+      return
+    }
+    state = backspaceLocal()
+    syncSlashDraft()
+    frame()
+    return
+  }
+  if (ch === "\t") {
+    if (mentionMenu.open && applySelectedMention()) return
+    state = state.focus === "composer" ? setFocus(state, "mcp") : setFocus(state, "composer")
+    frame()
+    return
+  }
+  if (ch === "!" && !state.composer && !shellMode && state.focus === "composer") {
+    shellMode = true
+    state = setNotice(state, "shell mode (! ) · enter to run · esc to exit")
+    frame()
+    return
+  }
+  if (ch >= " ") {
+    state = insertComposerLocal(ch)
+    syncSlashDraft()
+  }
+  frame()
+}
+
+function insertComposerLocal(text) {
+  const current = String(state.composer ?? "")
+  const pos = Math.max(0, Math.min(current.length, state.cursor))
+  state = {
+    ...state,
+    composer: current.slice(0, pos) + text + current.slice(pos),
+    cursor: pos + text.length,
+  }
+  return state
+}
+
+function backspaceLocal() {
+  const current = String(state.composer ?? "")
+  const pos = Math.max(0, Math.min(current.length, state.cursor))
+  if (!pos) return state
+  state = { ...state, composer: current.slice(0, pos - 1) + current.slice(pos), cursor: pos - 1 }
+  return state
+}
+
+let inputBuffer = ""
+function consumeInput(chunk) {
+  inputBuffer += String(chunk)
+  while (inputBuffer.length) {
+    // Bracketed paste: insert the whole payload at once. Newlines stay in the
+    // composer; nothing is executed, submitted, or treated as a keybind.
+    if (inputBuffer.startsWith("\x1b[200~")) {
+      const end = inputBuffer.indexOf("\x1b[201~")
+      if (end < 0) return
+      const pasted = inputBuffer.slice(6, end).replace(/\r\n/g, "\n")
+      inputBuffer = inputBuffer.slice(end + 6)
+      state = setFocus(state, "composer")
+      state = insertComposerLocal(pasted)
+      resetHistoryNavigation()
+      syncSlashDraft()
+      notify(`pasted ${pasted.length} chars`, "info")
+      frame()
+      continue
+    }
+    if (inputBuffer.startsWith("\x1b[201~")) {
+      inputBuffer = inputBuffer.slice(6)
+      continue
+    }
+    // alt+t arrives as ESC followed by 't' on most terminals.
+    if (/^\x1bt/.test(inputBuffer)) {
+      inputBuffer = inputBuffer.slice(2)
+      handleTurboClick()
+      continue
+    }
+    // SGR mouse press/release. A partial sequence waits for its final byte so
+    // no coordinate byte can be mistaken for typed text or Enter.
+    const mouse = /^\x1b\[<(\d+);(\d+);(\d+)([Mm])/.exec(inputBuffer)
+    if (mouse) {
+      inputBuffer = inputBuffer.slice(mouse[0].length)
+      const raw = Number(mouse[1])
+      const released = mouse[4] === "m"
+      const motion = (raw & 32) !== 0
+      const shift = (raw & 4) !== 0
+      // 1006 wheel reports use button 64/65. SGR motion adds 32 to the held
+      // button; higher bits carry modifiers, never another physical button.
+      const button = raw === 64 || raw === 65 ? raw : raw & 3
+      handleMouse(button, Number(mouse[2]), Number(mouse[3]), { released, motion, shift })
+      continue
+    }
+    if (/^\x1b\[<[0-9;]*$/.test(inputBuffer)) return
+
+    // CSI: arrows, Home/End, Delete, PgUp/PgDn, Shift+Tab (Z), F2 (12~), and kitty CSI-u.
+    const csi = /^\x1b\[([0-9;]*)([A-DHFZu]|(?:12|[1-6])~)/.exec(inputBuffer)
+    if (csi) {
+      inputBuffer = inputBuffer.slice(csi[0].length)
+      const final = csi[2]
+      if (final === "u") {
+        const [code, mods] = csi[1].split(";").map(Number)
+        if (code === 99 && mods >= 6 && state.focus === "transcript") {
+          // kitty CSI-u: ctrl+shift+c is reported as code 99 with ctrl+shift.
+          copySelection()
+        } else if (code === 116 && mods >= 3) {
+          // kitty CSI-u: alt+t (code 116, alt modifier) opens turbo.
+          handleTurboClick()
+        } else if (code === 7) {
+          handleTurboClick()
+        } else if (code === 13) {
+          if (isTTY && mods > 1) {
+            state = insertComposerLocal("\n")
+            syncSlashDraft()
+            frame()
+          } else handleChar("\r")
+        } else if (code === 127) handleChar("\u007f")
+        else if (code === 9) handleChar("\t")
+        else if (Number.isFinite(code) && code >= 32 && code <= 0x10ffff) {
+          handleChar(String.fromCodePoint(code))
+        }
+        continue
+      }
+      const name = NAMED_KEYS[final] || (final === "1~" ? "home" : final === "4~" ? "end" : null)
+      if (name) handleNamed(name)
+      continue
+    }
+    if (/^\x1b\[[0-9;]*$/.test(inputBuffer)) return
+
+    // SS3 application cursor keys (ESC O A-D / H / F / Q).
+    const ss3 = /^\x1bO([A-DHFQ])/.exec(inputBuffer)
+    if (ss3) {
+      inputBuffer = inputBuffer.slice(ss3[0].length)
+      handleNamed(NAMED_KEYS[ss3[1]])
+      continue
+    }
+    if (inputBuffer === "\x1bO") return
+
+    // ESC + CR/LF is how many terminals encode Shift+Enter.
+    if (inputBuffer.startsWith("\x1b\r") || inputBuffer.startsWith("\x1b\n")) {
+      inputBuffer = inputBuffer.slice(2)
+      state = insertComposerLocal("\n")
+      syncSlashDraft()
+      frame()
+      continue
+    }
+
+    const ch = inputBuffer[0]
+    inputBuffer = inputBuffer.slice(1)
+    handleChar(ch)
+  }
+}
+
+// Pure helpers stay importable by tests; only a real terminal boots the UI.
+if (!TEST_MODE) {
+  if (isTTY) {
+    process.stdin.setRawMode(true)
+    write("\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h\x1b[?2004h\x1b[?25l")
+  }
+  process.stdin.resume()
+  process.stdin.on("data", consumeInput)
+  process.on("SIGWINCH", () => frame())
+  process.on("exit", clearBackdropImage)
+
+  void boot()
+  frame()
+}

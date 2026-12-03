@@ -15,7 +15,7 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
   - `egress/egress.json`, `egress/torrc`, `egress/egress.py`: `@ROOT@` / `@STATE@` expansion at runtime/install
 - Git-tracked tree contains no session IDs, personal email, personal home path, or token-like strings. Verified with `git grep` over the full staged tree; result count: 0.
 - Service config uses `REPLACE_WITH_LOCAL_SERVICE_PASSWORD`, not a real password.
-- Community live entrypoint is stubbed: no custom TUI source imported.
+- Community live entrypoint now runs the full custom TUI with locked configs.
 
 ## Config lock
 

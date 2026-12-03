@@ -1,7 +1,7 @@
 {
   "name": "stealthcode",
   "private": true,
-  "description": "StealthCode community edition \u2014 empty UI shell, pinned OpenCode 2.1.2 base. One copy, one operator.",
+  "description": "StealthCode community edition \u2014 full custom TUI, pinned OpenCode 2.1.2 base. One copy, one operator.",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22"
@@ -10,7 +10,7 @@
     "stealthcode": "bin/stealthcode"
   },
   "scripts": {
-    "test": "node -e \"console.log('Tests are operator-only in the community edition.')\"",
+    "test": "node --test app/tests/*.test.mjs",
     "verify:cyber": "bash scripts/verify_cyber.sh",
     "verify:loop": "bash scripts/verify_loop.sh",
     "verify:lock": "bash scripts/verify_lock.sh",
