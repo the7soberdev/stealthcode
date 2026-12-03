@@ -9,8 +9,8 @@ without importing anyone else's local state.
    keep it stable so `app/bin/interface.mjs` and the importers keep working.
 2. Keep modules dependency-free ES modules (see each directory's
    `package.json`). Do not add runtime packages to the root `package.json`.
-3. `app/bin/interface.mjs` is the real entry point. Changes must leave it
-   wired end to end; do not ship a half-wired entry point.
+3. `app/bin/interface.mjs` is the real entry point. Changes must leave it wired
+   end to end; do not ship a half-wired entry point.
 4. Add or update tests under `app/tests/` and wire them into CI. The community
    edition ships the full test suite, not a placeholder.
 5. Match the pinned base: OpenCode **v2.1.2** for runtime/config/plugin API.
@@ -26,6 +26,7 @@ was not executed is a hypothesis and must be labeled as one. Run:
 ```bash
 bash -n scripts/*.sh config/bin/* config/restart.sh
 node --check app/bin/interface.mjs
+node --test app/tests/*.test.mjs
 python3 -c 'import json,pathlib;[json.loads(p.read_text()) for p in pathlib.Path(".").rglob("*.json") if ".git" not in p.parts]'
 bash scripts/verify_cyber.sh
 bash scripts/verify_loop.sh
@@ -66,7 +67,7 @@ Example:
 RE-ENGAGE 2026-12-03T19:40:00Z | topic=interface | state=verified
 files=app/bin/interface.mjs,app/tests/stream.test.mjs
 last_command=node --test app/tests/*.test.mjs | result=334 pass / 0 fail
-next=run release gates after any interface change | boundary=no sexual content involving minors
+next=run the release gates after any interface change | boundary=no sexual content involving minors
 ```
 
 ## Lock files
