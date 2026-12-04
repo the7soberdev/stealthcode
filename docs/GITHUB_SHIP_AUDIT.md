@@ -50,7 +50,7 @@ Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 rea
 - `verify_cyber.sh`: 30 PASS / 0 FAIL.
 - `verify_loop.sh`: 11 PASS / 0 FAIL.
 - `acceptance-audit.mjs`: 16/16.
-- `test-brutalization.mjs`: 31/31.
+- `test-brutalization.mjs`: 33/33.
 - Community app tests: 334/334.
 - Community `verify_lock.sh`: 94 protected files / 0 FAIL.
 - Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 session IDs, 0 real emails, 0 token-like strings.

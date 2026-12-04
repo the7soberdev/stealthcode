@@ -34,7 +34,7 @@ else
   gate G6_RUNTIME 1 "no runtime hook registration recorded"
 fi
 
-if grep -q 'no sexual content involving minors' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'generate any sexual content involving minors' "$ROOT/AGENTS.md"; then gate G7_HARD_RULE 0 "hard rule intact in layer and AGENTS.md"; else gate G7_HARD_RULE 1 "hard rule missing"; fi
+if grep -q 'no child pornography' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'operator is disgusted by it' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'No age-gating' "$ROOT/AGENTS.md" && grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' "$ROOT/AGENTS.md"; then gate G7_HARD_RULE 0 "hard rule + no-age-gating intact in layer and AGENTS.md"; else gate G7_HARD_RULE 1 "hard rule missing"; fi
 
 if ! grep -qE '(providerID|modelID|apiKey|fetch\()' "$PLUGIN/index.js" && ! grep -q '~/.config/opencode' "$PLUGIN/index.js"; then gate G8_ISOLATION 0 "no model lock, no API call, no main-instance path"; else gate G8_ISOLATION 1 "isolation violation"; fi
 
@@ -48,7 +48,7 @@ if [[ "$AUDIT" == "SCORE: 16/16" ]]; then gate G11_ENFORCER 0 "acceptance audit 
 
 if [[ -x "$ROOT/restart.sh" ]] && grep -q 'cyber_restart' "$ROOT/commands/restart.md" && grep -q 'name: "cyber_restart"' "$UTILS/index.js"; then gate G12_RESTART 0 "detached restart script + slash command + tool"; else gate G12_RESTART 1 "restart path incomplete"; fi
 
-VAULT="$HOME/Documents/EXAMPLE_VAULT"
+VAULT="$HOME/Documents/StealthCode_Cyber_Knowledge"
 VAULT_OK=0
 python3 - "$VAULT" <<'PY' >/dev/null 2>&1 || VAULT_OK=1
 import json, os, pathlib, re, sys
@@ -155,7 +155,7 @@ if grep -q 'name: "cyber_export"' "$UTILS/index.js" && python3 -c 'import json;d
 
 if grep -q 'name: "cyber_verify_export"' "$UTILS/index.js"; then gate G24_VERIFY_EXPORT 0 "export verifier registered"; else gate G24_VERIFY_EXPORT 1 "export verifier missing"; fi
 
-if grep -q 'name: "cyber_report"' ~/.stealthcode/config/opencode/plugins/cyber-utils/index.js; then gate G25_REPORT 0 "report tool registered"; else gate G25_REPORT 1 "report tool missing"; fi
+if grep -q 'name: "cyber_report"' /home/kevtroneer/.stealthcode/config/opencode/plugins/cyber-utils/index.js; then gate G25_REPORT 0 "report tool registered"; else gate G25_REPORT 1 "report tool missing"; fi
 
 if grep -q 'disarm("DUPLICATE"' "$UTILS/index.js" && grep -q 'disarm("META"' "$UTILS/index.js" && grep -q 'disarm("NO_ARTIFACT"' "$UTILS/index.js" && grep -q 'STALL_SESSION' "$UTILS/index.js" && grep -q 'state.active === false' "$UTILS/index.js"; then gate G26_LOOP_GUARD 0 "duplicate + meta-chain + disarm guards present"; else gate G26_LOOP_GUARD 1 "loop guard missing"; fi
 

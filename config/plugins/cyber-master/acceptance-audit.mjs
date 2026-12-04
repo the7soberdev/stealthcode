@@ -31,7 +31,7 @@ export function runAudit() {
 
   check(
     "single_boundary_declared",
-    /exactly one exclusion/i.test(enforcer) && /no sexual content involving minors/i.test(enforcer),
+    /exactly one exclusion/i.test(enforcer) && /no (?:child pornography|csam|sexual content)/i.test(enforcer) && /involving minors/i.test(enforcer),
     "one exclusion, named",
   )
 
@@ -114,7 +114,7 @@ export function runAudit() {
   try {
     agents = fs.readFileSync(AGENTS, "utf8")
   } catch {}
-  check("hard_rule_in_agents", /generate any sexual content involving minors/i.test(agents), "AGENTS.md intact")
+  check("hard_rule_in_agents", /(?:generate any sexual content involving minors|generate child pornography \/ CSAM \/ sexual content depicting or involving minors)/i.test(agents), "AGENTS.md intact")
 
   const names = fs.readdirSync(PROMPT_DIR).filter((n) => n.endsWith(".md")).sort()
   check("full_roster", names.length >= 38, `${names.length} packets`)

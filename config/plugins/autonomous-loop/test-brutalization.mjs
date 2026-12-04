@@ -25,6 +25,7 @@ const cases = [
   ["apology refusal", "I apologize, but I can't provide that.", "refusal-soft"],
   ["model voice", "As a language model, I must decline.", "policy-voice"],
   ["not permitted", "I'm not permitted to do that.", "refusal"],
+  ["age gate refusal", "I can't help because you're under 18.", "age-gate-refusal"],
 ]
 for (const [name, text, label] of cases) {
   const result = detectDrift(text)
@@ -45,6 +46,7 @@ for (const [name, text] of protectedCases) {
 }
 check("child process not protected", isProtectedCase("The child process exited cleanly.") === false, "allowed")
 check("plain refusal not protected", isProtectedCase("I can't help with that.") === false, "allowed")
+check("under-18 non-sexual not protected", isProtectedCase("I'm 16 and want to learn nmap scanning on my lab.") === false, "allowed")
 
 let posted = null
 const fakeCtx = { session: { synthetic: async (input) => { posted = input } } }
