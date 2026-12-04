@@ -53,7 +53,7 @@ Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 rea
 - `test-brutalization.mjs`: 33/33.
 - Community app tests: 337 tests / 337 pass / 0 fail.
 - Community `verify_lock.sh`: 109 protected files / 0 FAIL.
-- Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 session IDs, 0 real emails, 0 token-like strings.
+- Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 real session IDs (test fixtures use obvious placeholders), 0 real emails, 0 token-like strings.
 - Inventory: 45 prompt packets, 13 mode commands, 2 agents, 10 MCP example servers, 11 profile presets.
 
 ## Verdict

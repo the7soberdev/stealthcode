@@ -36,7 +36,7 @@ and do not install packages.
 | `test-brutalization.mjs` | **33/33** (run inside G10) |
 | Community app tests | **337/337** |
 | `scripts/verify_lock.sh` | **109 protected files / 0 FAIL** |
-| Privacy scan | **0** operator home paths, **0** real IPv4 addresses, **0** session IDs, **0** real emails, **0** token-like strings |
+| Privacy scan | **0** operator home paths, **0** real IPv4 addresses, **0** real session IDs (test fixtures use obvious placeholders), **0** real emails, **0** token-like strings |
 
 The cyber and loop suites read the installed config under
 `~/.stealthcode/config/opencode/`, so their result depends on the live instance

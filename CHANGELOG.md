@@ -93,5 +93,6 @@ current numbers.
 - `scripts/verify_lock.sh`: 109 files checked / 0 FAIL, OVERALL PASS.
 - `acceptance-audit.mjs`: 16/16.
 - `test-brutalization.mjs`: 33/33.
-- Privacy scan: 0 operator home paths, 0 real IPv4 addresses, 0 session IDs,
-  0 real email addresses, 0 token-like strings.
+- Privacy scan: 0 operator home paths, 0 real IPv4 addresses, 0 real session
+  IDs (test fixtures use obvious placeholders), 0 real email addresses, 0
+  token-like strings.
