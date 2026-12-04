@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "purple",
+  "label": "Purple Team",
+  "mode": "purple",
+  "theme": "stealthcode",
+  "description": "Detection validation, replay, gap closure and coverage metrics."
+}

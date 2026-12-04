@@ -1,0 +1,311 @@
+#!/usr/bin/env python3
+"""StealthCode plugin manager.
+
+The sealed config tree stays intact. Enable/disable writes a full local overlay
+at <state>/config/opencode/opencode.local.json, which the launcher prefers over
+the sealed base. Removing the overlay restores the shipped plugin set.
+
+A plugin entry may be a string path or an object with a `package` field, which
+is the shape used by the OpenCode 2.1.2 config.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import shutil
+import sys
+import tempfile
+from pathlib import Path
+
+
+def repo_root() -> Path:
+    return Path(__file__).resolve().parent.parent
+
+
+def state_root() -> Path:
+    return Path(os.environ.get("STEALTHCODE_ROOT") or (Path.home() / ".stealthcode"))
+
+
+def base_config_path() -> Path | None:
+    explicit = os.environ.get("STEALTHCODE_OPENCODE_CONFIG")
+    if explicit and Path(explicit).is_file():
+        return Path(explicit)
+    state = state_root() / "config" / "opencode" / "opencode.json"
+    if state.is_file():
+        return state
+    repo = repo_root() / "config" / "opencode.json"
+    if repo.is_file():
+        return repo
+    return None
+
+
+def local_config_path() -> Path:
+    return state_root() / "config" / "opencode" / "opencode.local.json"
+
+
+def plugins_dir() -> Path:
+    return state_root() / "config" / "opencode" / "plugins"
+
+
+def repo_plugins_dir() -> Path:
+    return repo_root() / "config" / "plugins"
+
+
+def plugin_name(entry: object) -> str:
+    if isinstance(entry, str):
+        raw = entry
+    elif isinstance(entry, dict):
+        raw = str(entry.get("package") or entry.get("name") or "")
+    else:
+        raw = ""
+    raw = raw.rstrip("/\\")
+    if not raw:
+        return ""
+    return Path(raw).name
+
+
+def read_json(path: Path) -> dict:
+    with path.open() as fh:
+        obj = json.load(fh)
+    if not isinstance(obj, dict):
+        raise SystemExit(f"stealthcode plugin: {path} is not a JSON object")
+    return obj
+
+
+def write_json_atomic(path: Path, obj: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fd, tmp = tempfile.mkstemp(prefix=path.name + ".", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w") as fh:
+            json.dump(obj, fh, indent=2)
+            fh.write("\n")
+        os.replace(tmp, path)
+    finally:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+
+
+def load_base() -> tuple[Path, dict]:
+    path = base_config_path()
+    if path is None:
+        raise SystemExit("stealthcode plugin: no opencode.json found")
+    return path, read_json(path)
+
+
+def load_config() -> tuple[Path, dict, bool]:
+    local = local_config_path()
+    if local.is_file():
+        return local, read_json(local), True
+    base_path, base = load_base()
+    return base_path, base, False
+
+
+def save_local(obj: dict) -> Path:
+    local = local_config_path()
+    local.parent.mkdir(parents=True, exist_ok=True)
+    if local.is_file():
+        shutil.copy2(local, local.with_suffix(local.suffix + ".bak"))
+    write_json_atomic(local, obj)
+    return local
+
+
+def entries(cfg: dict) -> list:
+    value = cfg.get("plugins")
+    return value if isinstance(value, list) else []
+
+
+def existing_names(cfg: dict) -> dict[str, object]:
+    out: dict[str, object] = {}
+    for entry in entries(cfg):
+        name = plugin_name(entry)
+        if name:
+            out[name] = entry
+    return out
+
+
+def available_plugins() -> dict[str, Path]:
+    out: dict[str, Path] = {}
+    for root in (repo_plugins_dir(), plugins_dir()):
+        if not root.is_dir():
+            continue
+        for child in sorted(root.iterdir()):
+            if child.is_dir() and (child / "index.js").is_file():
+                out.setdefault(child.name, child)
+    return out
+
+
+def package_ref(name: str) -> str:
+    installed = plugins_dir() / name
+    if installed.is_dir():
+        return str(installed)
+    repo = repo_plugins_dir() / name
+    if repo.is_dir():
+        return str(repo)
+    return str(installed)
+
+
+def cmd_list(_: argparse.Namespace) -> int:
+    path, cfg, is_local = load_config()
+    names = existing_names(cfg)
+    available = available_plugins()
+    print(f"config: {path}")
+    print(f"overlay: {'active' if is_local else 'inactive'}")
+    print()
+    print(f"{'STATE':<7} {'PLUGIN':<20} SOURCE")
+    for name, entry in sorted(names.items()):
+        source = str(entry.get("package", "")) if isinstance(entry, dict) else str(entry)
+        print(f"{'on':<7} {name:<20} {source}")
+    for name, directory in sorted(available.items()):
+        if name not in names:
+            print(f"{'off':<7} {name:<20} {directory}")
+    print()
+    print("commands: stealthcode plugin enable <name> | disable <name> | install <path> | remove <name> | reset")
+    return 0
+
+
+def cmd_enable(args: argparse.Namespace) -> int:
+    path, cfg, _ = load_config()
+    name = args.name.strip()
+    available = available_plugins()
+    if name not in available and name not in existing_names(cfg):
+        print(f"stealthcode plugin: unknown plugin '{name}'", file=sys.stderr)
+        print("available: " + ", ".join(sorted(available)), file=sys.stderr)
+        return 2
+    current = entries(cfg)
+    names = existing_names(cfg)
+    if name in names:
+        print(f"{name} is already enabled")
+        return 0
+    ref = package_ref(name)
+    current.append({"package": ref})
+    cfg["plugins"] = current
+    local = save_local(cfg)
+    print(f"enabled {name} -> {ref}")
+    print(f"wrote {local}")
+    return 0
+
+
+def cmd_disable(args: argparse.Namespace) -> int:
+    _path, cfg, _ = load_config()
+    name = args.name.strip()
+    current = entries(cfg)
+    kept = [entry for entry in current if plugin_name(entry) != name]
+    if len(kept) == len(current):
+        print(f"{name} is not enabled")
+        return 0
+    cfg["plugins"] = kept
+    local = save_local(cfg)
+    print(f"disabled {name}")
+    print(f"wrote {local}")
+    return 0
+
+
+def cmd_install(args: argparse.Namespace) -> int:
+    source = Path(os.path.expanduser(args.source)).resolve()
+    if not source.is_dir():
+        print(f"stealthcode plugin: source is not a directory: {source}", file=sys.stderr)
+        return 2
+    index = source / "index.js"
+    if not index.is_file():
+        print(f"stealthcode plugin: {source} has no index.js", file=sys.stderr)
+        return 2
+    name = args.name or source.name
+    dest = plugins_dir() / name
+    if dest.exists() and not args.force:
+        print(f"stealthcode plugin: {dest} exists (use --force)", file=sys.stderr)
+        return 2
+    plugins_dir().mkdir(parents=True, exist_ok=True)
+    if dest.exists():
+        shutil.rmtree(dest)
+    shutil.copytree(source, dest)
+    _path, cfg, _ = load_config()
+    current = entries(cfg)
+    if name not in existing_names(cfg):
+        current.append({"package": str(dest)})
+        cfg["plugins"] = current
+        save_local(cfg)
+    print(f"installed {name} -> {dest}")
+    print("enabled in the local overlay")
+    return 0
+
+
+def cmd_remove(args: argparse.Namespace) -> int:
+    name = args.name.strip()
+    _path, cfg, _ = load_config()
+    current = entries(cfg)
+    kept = [entry for entry in current if plugin_name(entry) != name]
+    if len(kept) != len(current):
+        cfg["plugins"] = kept
+        save_local(cfg)
+    target = plugins_dir() / name
+    if target.is_dir():
+        if args.purge:
+            shutil.rmtree(target)
+            print(f"removed files {target}")
+        else:
+            print(f"kept files {target} (use --purge to delete)")
+    else:
+        print(f"removed {name} from the overlay")
+    return 0
+
+
+def cmd_reset(_: argparse.Namespace) -> int:
+    local = local_config_path()
+    if local.is_file():
+        backup = local.with_suffix(local.suffix + ".bak")
+        if backup.is_file():
+            backup.unlink()
+        local.unlink()
+        print(f"removed {local}")
+    else:
+        print("no local overlay")
+    print("the sealed base plugin set is active again")
+    return 0
+
+
+def cmd_path(_: argparse.Namespace) -> int:
+    path, cfg, is_local = load_config()
+    print(f"config={path}")
+    print(f"overlay={local_config_path()}")
+    print(f"overlay_active={'yes' if is_local else 'no'}")
+    print(f"plugins_dir={plugins_dir()}")
+    print(f"enabled={','.join(sorted(existing_names(cfg)))}")
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="stealthcode plugin", description="Manage StealthCode plugins without editing the sealed config.")
+    sub = parser.add_subparsers(dest="command")
+    sub.add_parser("list", help="list enabled and available plugins")
+    p = sub.add_parser("enable", help="enable a plugin")
+    p.add_argument("name")
+    p = sub.add_parser("disable", help="disable a plugin")
+    p.add_argument("name")
+    p = sub.add_parser("install", help="copy a plugin directory and enable it")
+    p.add_argument("source")
+    p.add_argument("--name")
+    p.add_argument("--force", action="store_true")
+    p = sub.add_parser("remove", help="remove a plugin from the overlay")
+    p.add_argument("name")
+    p.add_argument("--purge", action="store_true", help="delete the installed plugin directory")
+    sub.add_parser("reset", help="remove the local overlay")
+    sub.add_parser("path", help="print resolved config paths")
+    args = parser.parse_args()
+    if not args.command:
+        args.command = "list"
+    return {
+        "list": cmd_list,
+        "enable": cmd_enable,
+        "disable": cmd_disable,
+        "install": cmd_install,
+        "remove": cmd_remove,
+        "reset": cmd_reset,
+        "path": cmd_path,
+    }[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "re",
+  "label": "Reverse Engineering",
+  "mode": "re",
+  "theme": "stealthcode",
+  "description": "Binary triage, disassembly, decompilation, dynamic analysis and patching."
+}

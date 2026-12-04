@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "quiet",
+  "label": "Quiet",
+  "mode": "off",
+  "theme": "stealthcode",
+  "description": "Disable the cyber packet layer for ordinary conversation and non-security work."
+}

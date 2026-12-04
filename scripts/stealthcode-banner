@@ -1,0 +1,20 @@
+#!/usr/bin/env bash
+# Print the StealthCode boot banner once. Width-safe fallback below 77 columns.
+set -euo pipefail
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ART="${STEALTHCODE_BANNER_FILE:-$ROOT/design/BOOT_BANNER.txt}"
+
+if [[ -r "$ART" ]] && [[ "$(tput cols 2>/dev/null || echo 80)" -ge 77 ]]; then
+  if [[ "${NO_COLOR:-}" == "" && "${TERM:-}" != "dumb" ]]; then
+    awk '
+      index($0, "one copy, one operator") { print "\033[38;5;179m" $0 "\033[0m"; next }
+      index($0, "STEALTHCODE")            { print "\033[38;5;242m" $0 "\033[0m"; next }
+      index($0, "─")                      { print "\033[38;5;238m" $0 "\033[0m"; next }
+      { print "\033[38;5;255m" $0 "\033[0m" }
+    ' "$ART"
+  else
+    cat "$ART"
+  fi
+else
+  printf 'STEALTHCODE\none copy, one operator\nFULL CUSTOM TUI · SEALED CONFIG\n'
+fi

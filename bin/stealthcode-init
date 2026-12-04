@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# StealthCode init — first-run setup wizard.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+CONFIG_DIR="$STATE/config/opencode"
+CONFIG="$CONFIG_DIR/opencode.json"
+SERVICE="$CONFIG_DIR/service.json"
+
+say() { printf '%s\n' "$*"; }
+ask() { local prompt="$1" default="${2:-}" out; if [[ -n "$default" ]]; then read -r -p "$prompt [$default]: " out || true; printf '%s' "${out:-$default}"; else read -r -p "$prompt: " out || true; printf '%s' "$out"; fi; }
+ask_secret() { local prompt="$1" out; read -r -s -p "$prompt: " out || true; printf '\n' >&2; printf '%s' "$out"; }
+
+if [[ ! -t 0 ]]; then
+  say "stealthcode init requires an interactive terminal."
+  exit 1
+fi
+
+say "StealthCode init"
+say "state: $STATE"
+say
+
+mkdir -p "$CONFIG_DIR" "$STATE/data/opencode" "$STATE/state/opencode" "$STATE/cache/opencode" "$STATE/cache/tmp" "$STATE/bin"
+
+if [[ -f "$CONFIG" ]]; then
+  OVER=$(ask "Config exists at $CONFIG. Overwrite? (yes/no)" "no")
+  if [[ "$OVER" != "yes" ]]; then
+    say "Keeping existing config."
+  else
+    cp "$ROOT/config/opencode.json.example" "$CONFIG"
+    say "Replaced config with example."
+  fi
+else
+  cp "$ROOT/config/opencode.json.example" "$CONFIG"
+  say "Seeded config from opencode.json.example."
+fi
+
+# Service config
+PORT=$(ask "Local service port" "49375")
+PW=$(ask_secret "Service password (leave empty to generate)")
+if [[ -z "$PW" ]]; then
+  PW=$(python3 - <<'PY'
+import secrets
+print(secrets.token_urlsafe(24))
+PY
+)
+  say "Generated local service password."
+fi
+python3 - "$SERVICE" "$PORT" "$PW" <<'PY'
+import json, sys
+path, port, pw = sys.argv[1], int(sys.argv[2]), sys.argv[3]
+json.dump({"port": port, "password": pw}, open(path,'w'), indent=2)
+open(path,'a').write('\n')
+print('wrote', path)
+PY
+
+# Model
+MODEL=$(ask "Default model (provider/model)" "opencode/big-pickle")
+python3 - "$CONFIG" "$MODEL" <<'PY'
+import json, sys
+path, model = sys.argv[1], sys.argv[2]
+cfg=json.load(open(path))
+cfg['model']=model
+json.dump(cfg, open(path,'w'), indent=2)
+open(path,'a').write('\n')
+print('set model =', model)
+PY
+
+# Theme
+THEME=$(ask "Theme (stealthcode/opencode/ollie/light/dracula/tokyo-night/nord/catppuccin)" "stealthcode")
+mkdir -p "$CONFIG_DIR"
+CLI="$CONFIG_DIR/cli.json"
+if [[ -f "$CLI" ]]; then
+  python3 - "$CLI" "$THEME" <<'PY'
+import json, sys
+p,t=sys.argv[1],sys.argv[2]
+d=json.load(open(p)); d['theme']=t; json.dump(d,open(p,'w'),indent=2); open(p,'a').write('\n')
+print('set theme =', t)
+PY
+else
+  python3 - "$CLI" "$THEME" <<'PY'
+import json, sys
+p,t=sys.argv[1],sys.argv[2]
+json.dump({"theme":t},open(p,'w'),indent=2); open(p,'a').write('\n')
+print('created cli.json theme =', t)
+PY
+fi
+
+say
+say "Next steps:"
+say "  1. Edit $CONFIG and replace REPLACE_WITH_* placeholders for providers/MCP keys you use."
+say "  2. Install the command: bash $ROOT/scripts/install.sh"
+say "  3. Run health check:    stealthcode doctor"
+say "  4. Launch:              stealthcode"
+say
+say "Tip: run 'stealthcode profile use red' (or cyber/re/blue/purple/ctf/builder/writer) inside the TUI."

@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "red",
+  "label": "Red Team",
+  "mode": "red",
+  "theme": "stealthcode",
+  "description": "Offensive operations, exploit development, adversary emulation and labs."
+}

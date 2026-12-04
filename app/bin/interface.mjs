@@ -1870,6 +1870,13 @@ function runSlash() {
     case "new":
       newSession()
       break
+    case "profile": {
+      const query = String(slashQuery() ?? "")
+      const arg = query.replace(/^profile\s*/i, "").trim()
+      state = setComposer(state, "")
+      profileCommand(arg)
+      return
+    }
     default:
       state = setComposer(state, `/${command.name} `)
       frame()
@@ -3725,6 +3732,22 @@ function messageFullText(m) {
   return parts.filter((part) => part.trim()).join("\n\n")
 }
 
+function profileCommand(arg = "") {
+  const script = path.join(ROOT, "bin", "stealthcode-profile")
+  const parts = String(arg || "").trim().split(/\s+/).filter(Boolean)
+  const args = parts.length ? parts : ["show"]
+  try {
+    const out = execFileSync(script, args, { encoding: "utf8", timeout: 5000 }).trim()
+    const first = out.split("\n").find((line) => line.trim()) || "profile updated"
+    logGui(`profile ${args.join(" ")}: ${out}`)
+    state = setNotice(state, first.slice(0, 180))
+  } catch (error) {
+    const message = String(error?.stderr || error?.message || "profile command failed").trim()
+    state = setNotice(state, message.split("\n")[0].slice(0, 180))
+  }
+  frame()
+}
+
 function exportSession() {
   const lines = (state.messages || []).map((m) => `## ${m.role || "message"}\n\n${messageFullText(m)}`)
   const md = `# StealthCode Session ${sessionID || "local"}\n\n${lines.join("\n\n")}\n`
@@ -3806,6 +3829,8 @@ function handleSessionSlashSubmit(prompt) {
       state = setComposer(state, ""); renameActiveSession(arg); return true
     case "diff":
       state = setComposer(state, ""); openDiffViewer(); return true
+    case "profile":
+      state = setComposer(state, ""); profileCommand(arg); return true
     default:
       return false
   }

@@ -1,0 +1,425 @@
+#!/usr/bin/env python3
+"""StealthCode session export and import.
+
+Reads the isolated SQLite database directly, so export works while the engine
+is idle or running. Import is insert-only: it creates one new session and its
+messages inside a single transaction. Existing rows are never modified.
+
+Bundle format (version 1):
+  { format, version, exported_at, generator, session, messages }
+
+`data` is stored as parsed JSON. If a row contains malformed JSON, the raw
+string is preserved under `_invalid_json`.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import re
+import sqlite3
+import sys
+import uuid
+from datetime import datetime, timezone
+from pathlib import Path
+
+FORMAT = "stealthcode-session-bundle"
+VERSION = 1
+
+
+def state_root() -> Path:
+    return Path(os.environ.get("STEALTHCODE_ROOT") or (Path.home() / ".stealthcode"))
+
+
+def db_path(explicit: str | None = None) -> Path:
+    candidates = []
+    if explicit:
+        candidates.append(Path(explicit).expanduser())
+    if os.environ.get("STEALTHCODE_DB"):
+        candidates.append(Path(os.environ["STEALTHCODE_DB"]).expanduser())
+    if os.environ.get("OPENCODE_DB"):
+        raw = os.environ["OPENCODE_DB"]
+        if os.path.isabs(raw):
+            candidates.append(Path(raw))
+    candidates.append(state_root() / "data" / "opencode" / "stealthcode.db")
+    if os.environ.get("XDG_DATA_HOME"):
+        candidates.append(Path(os.environ["XDG_DATA_HOME"]) / "opencode" / "stealthcode.db")
+    candidates.append(Path.home() / ".local" / "share" / "opencode" / "stealthcode.db")
+    for candidate in candidates:
+        if candidate.is_file():
+            return candidate
+    raise SystemExit("stealthcode session: no database found (use --db PATH)")
+
+
+def connect(path: Path) -> sqlite3.Connection:
+    con = sqlite3.connect(str(path), timeout=10)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def parse_data(raw: str) -> object:
+    try:
+        return json.loads(raw)
+    except Exception:
+        return {"_invalid_json": raw}
+
+
+def row_dict(row: sqlite3.Row) -> dict:
+    return {key: row[key] for key in row.keys()}
+
+
+def utc_now() -> str:
+    return datetime.now(timezone.utc).isoformat(timespec="seconds")
+
+
+def ms_now() -> int:
+    return int(datetime.now(timezone.utc).timestamp() * 1000)
+
+
+def resolve_session(con: sqlite3.Connection, value: str | None) -> sqlite3.Row:
+    if not value or value in ("latest", "last"):
+        row = con.execute("SELECT * FROM session_v2 ORDER BY time_updated DESC LIMIT 1").fetchone()
+    else:
+        row = con.execute("SELECT * FROM session_v2 WHERE id = ?", (value,)).fetchone()
+        if row is None:
+            rows = con.execute(
+                "SELECT * FROM session_v2 WHERE title LIKE ? ORDER BY time_updated DESC LIMIT 2",
+                (f"%{value}%",),
+            ).fetchall()
+            if len(rows) == 1:
+                row = rows[0]
+            elif len(rows) > 1:
+                raise SystemExit(f"stealthcode session: '{value}' matches multiple sessions; use the id")
+    if row is None:
+        raise SystemExit("stealthcode session: session not found")
+    return row
+
+
+def build_bundle(con: sqlite3.Connection, session_id: str) -> dict:
+    session = con.execute("SELECT * FROM session_v2 WHERE id = ?", (session_id,)).fetchone()
+    if session is None:
+        raise SystemExit(f"stealthcode session: no such session '{session_id}'")
+    messages = con.execute(
+        "SELECT * FROM session_message WHERE session_id = ? ORDER BY seq, time_created, id",
+        (session_id,),
+    ).fetchall()
+    out_messages = []
+    for row in messages:
+        item = row_dict(row)
+        item["data"] = parse_data(str(item.get("data") or ""))
+        out_messages.append(item)
+    return {
+        "format": FORMAT,
+        "version": VERSION,
+        "exported_at": utc_now(),
+        "generator": "stealthcode-session/1.0",
+        "session": row_dict(session),
+        "messages": out_messages,
+    }
+
+
+def one_line(value: object) -> str:
+    return " ".join(str(value or "").split())
+
+
+def render_markdown(bundle: dict) -> str:
+    session = bundle["session"]
+    title = one_line(session.get("title")) or "session"
+    created = session.get("time_created")
+    updated = session.get("time_updated")
+    lines = [
+        f"# {title}",
+        "",
+        f"- id: `{session.get('id')}`",
+        f"- directory: `{session.get('directory')}`",
+        f"- model: `{session.get('model') or 'unset'}`",
+        f"- agent: `{session.get('agent') or 'unset'}`",
+        f"- created: {created}",
+        f"- updated: {updated}",
+        f"- messages: {len(bundle['messages'])}",
+        f"- cost: {session.get('cost', 0)}",
+        f"- tokens: in={session.get('tokens_input', 0)} out={session.get('tokens_output', 0)}",
+        "",
+        "---",
+        "",
+    ]
+    for message in bundle["messages"]:
+        role = message.get("type") or "message"
+        data = message.get("data")
+        lines.append(f"## {role}  (seq {message.get('seq')})")
+        lines.append("")
+        if not isinstance(data, dict):
+            lines.append(f"```\n{data}\n```")
+            lines.append("")
+            continue
+        text = data.get("text")
+        if isinstance(text, str) and text.strip():
+            lines.append(text.rstrip())
+            lines.append("")
+        content = data.get("content")
+        if isinstance(content, list):
+            for part in content:
+                if not isinstance(part, dict):
+                    continue
+                kind = part.get("type")
+                if kind in ("text", "reasoning"):
+                    value = part.get("text")
+                    if isinstance(value, str) and value.strip():
+                        if kind == "reasoning":
+                            lines.append("> reasoning")
+                            lines.append("> " + value.replace("\n", "\n> "))
+                        else:
+                            lines.append(value.rstrip())
+                        lines.append("")
+                elif kind == "tool":
+                    lines.append(f"### tool: {part.get('name') or 'tool'}")
+                    state = part.get("state")
+                    if isinstance(state, dict):
+                        for key in ("status", "input", "output", "title"):
+                            if key in state and state[key] not in (None, "", {}, []):
+                                value = state[key]
+                                if not isinstance(value, str):
+                                    value = json.dumps(value, indent=2, sort_keys=True)
+                                lines.append(f"**{key}**")
+                                lines.append("```")
+                                lines.append(str(value).rstrip())
+                                lines.append("```")
+                    lines.append("")
+        lines.append("")
+    return "\n".join(lines).rstrip() + "\n"
+
+
+def safe_name(value: str) -> str:
+    value = re.sub(r"[^A-Za-z0-9._-]+", "-", value).strip("-")
+    return value[:80] or "session"
+
+
+def write_text(path: Path, text: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_name(path.name + ".tmp")
+    tmp.write_text(text)
+    os.replace(tmp, path)
+
+
+def cmd_list(args: argparse.Namespace) -> int:
+    con = connect(db_path(args.db))
+    rows = con.execute(
+        """
+        SELECT s.id, s.title, s.directory, s.time_created, s.time_updated,
+               COUNT(m.id) AS messages
+        FROM session_v2 s
+        LEFT JOIN session_message m ON m.session_id = s.id
+        GROUP BY s.id
+        ORDER BY s.time_updated DESC
+        """
+    ).fetchall()
+    if args.json:
+        print(json.dumps([row_dict(r) for r in rows], indent=2))
+        return 0
+    print(f"database: {db_path(args.db)}")
+    print(f"{'SESSION':<34} {'MSGS':>5} {'UPDATED':>14}  TITLE")
+    for row in rows:
+        updated = datetime.fromtimestamp((row["time_updated"] or 0) / 1000, timezone.utc).strftime("%Y-%m-%d %H:%M")
+        print(f"{row['id']:<34} {row['messages']:>5} {updated:>14}  {one_line(row['title']) or '(untitled)'}")
+    print()
+    print(f"{len(rows)} sessions")
+    return 0
+
+
+def cmd_export(args: argparse.Namespace) -> int:
+    path = db_path(args.db)
+    con = connect(path)
+    session = resolve_session(con, args.session)
+    bundle = build_bundle(con, session["id"])
+    fmt = args.format
+    out_arg = Path(args.out).expanduser() if args.out else Path.cwd()
+    stem = safe_name(str(session["id"]))
+    written = []
+    if fmt == "json":
+        target = out_arg if out_arg.suffix else out_arg / f"{stem}.bundle.json"
+        write_text(target, json.dumps(bundle, indent=2) + "\n")
+        written.append(target)
+    elif fmt == "md":
+        target = out_arg if out_arg.suffix else out_arg / f"{stem}.md"
+        write_text(target, render_markdown(bundle))
+        written.append(target)
+    else:
+        out_dir = out_arg if out_arg.suffix == "" else out_arg.parent
+        out_dir.mkdir(parents=True, exist_ok=True)
+        json_target = out_dir / f"{stem}.bundle.json"
+        md_target = out_dir / f"{stem}.md"
+        write_text(json_target, json.dumps(bundle, indent=2) + "\n")
+        write_text(md_target, render_markdown(bundle))
+        written.extend([json_target, md_target])
+    print(f"exported {session['id']} ({len(bundle['messages'])} messages)")
+    for target in written:
+        print(f"  {target}")
+    return 0
+
+
+def shifted_data(data: object, delta: int) -> object:
+    if not isinstance(data, dict):
+        return data
+    out = json.loads(json.dumps(data))
+    if isinstance(out.get("time"), dict):
+        for key in ("created", "streamed", "completed", "updated"):
+            value = out["time"].get(key)
+            if isinstance(value, (int, float)):
+                out["time"][key] = int(value + delta)
+    return out
+
+
+def unique_slug(con: sqlite3.Connection, base: str) -> str:
+    base = safe_name(base).lower() or "imported-session"
+    candidate = base
+    index = 1
+    while con.execute("SELECT 1 FROM session_v2 WHERE slug = ?", (candidate,)).fetchone():
+        index += 1
+        candidate = f"{base}-{index}"
+    return candidate
+
+
+def cmd_import(args: argparse.Namespace) -> int:
+    bundle_path = Path(args.bundle).expanduser()
+    if not bundle_path.is_file():
+        raise SystemExit(f"stealthcode session: no such bundle '{bundle_path}'")
+    bundle = json.loads(bundle_path.read_text())
+    if bundle.get("format") != FORMAT:
+        raise SystemExit(f"stealthcode session: unsupported bundle format '{bundle.get('format')}'")
+    if int(bundle.get("version") or 0) != VERSION:
+        raise SystemExit(f"stealthcode session: unsupported bundle version '{bundle.get('version')}'")
+    source = bundle.get("session") or {}
+    messages = bundle.get("messages") or []
+    if not isinstance(messages, list):
+        raise SystemExit("stealthcode session: bundle messages must be a list")
+
+    now = ms_now()
+    source_created = source.get("time_created")
+    try:
+        source_created = int(source_created)
+    except Exception:
+        source_created = None
+    delta = now - source_created if source_created and not args.keep_time else 0
+    new_id = "ses_" + uuid.uuid4().hex[:20]
+    title = args.title or f"{one_line(source.get('title')) or 'Session'} (imported)"
+    directory = args.directory or source.get("directory") or os.getcwd()
+    plan = {
+        "source": source.get("id"),
+        "new_session": new_id,
+        "title": title,
+        "directory": directory,
+        "messages": len(messages),
+        "time_shift_ms": delta,
+    }
+    if args.dry_run:
+        print(json.dumps(plan, indent=2))
+        print("dry run: no rows written")
+        return 0
+
+    path = db_path(args.db)
+    con = connect(path)
+    project_id = args.project_id or source.get("project_id")
+    if not project_id:
+        row = con.execute("SELECT project_id FROM session_v2 ORDER BY time_updated DESC LIMIT 1").fetchone()
+        project_id = row["project_id"] if row else "imported"
+    workspace_id = source.get("workspace_id")
+    slug = unique_slug(con, f"imported-{source.get('slug') or source.get('title') or 'session'}")
+    version = source.get("version") or "2.1.2"
+    created = now
+    updated = now
+    try:
+        con.execute("BEGIN IMMEDIATE")
+        con.execute(
+            """
+            INSERT INTO session_v2 (
+              id, project_id, workspace_id, slug, directory, title, version,
+              metadata, cost, tokens_input, tokens_output, tokens_reasoning,
+              tokens_cache_read, tokens_cache_write, agent, model,
+              time_created, time_updated
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                new_id, project_id, workspace_id, slug, directory, title, version,
+                source.get("metadata"), float(source.get("cost") or 0),
+                int(source.get("tokens_input") or 0), int(source.get("tokens_output") or 0),
+                int(source.get("tokens_reasoning") or 0), int(source.get("tokens_cache_read") or 0),
+                int(source.get("tokens_cache_write") or 0), source.get("agent"), source.get("model"),
+                created, updated,
+            ),
+        )
+        rows = []
+        for seq, message in enumerate(messages):
+            data = message.get("data")
+            if isinstance(data, dict) and "_invalid_json" in data and len(data) == 1:
+                raw_data = str(data["_invalid_json"])
+            else:
+                raw_data = json.dumps(shifted_data(data, delta), ensure_ascii=False)
+            old_created = message.get("time_created")
+            old_updated = message.get("time_updated")
+            msg_created = int(old_created + delta) if isinstance(old_created, (int, float)) else created
+            msg_updated = int(old_updated + delta) if isinstance(old_updated, (int, float)) else msg_created
+            rows.append((
+                "msg_" + uuid.uuid4().hex[:20],
+                new_id,
+                message.get("type") or "user",
+                seq,
+                msg_created,
+                msg_updated,
+                raw_data,
+            ))
+        con.executemany(
+            "INSERT INTO session_message (id, session_id, type, seq, time_created, time_updated, data) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            rows,
+        )
+        con.commit()
+    except Exception:
+        con.rollback()
+        raise
+
+    print(f"imported {len(rows)} messages into {new_id}")
+    print(f"title: {title}")
+    print(f"database: {path}")
+    print("restart the engine or reopen the session list to see it.")
+    return 0
+
+
+def cmd_path(args: argparse.Namespace) -> int:
+    print(db_path(args.db))
+    return 0
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(prog="stealthcode session", description="Export and import StealthCode sessions.")
+    parser.add_argument("--db")
+    sub = parser.add_subparsers(dest="command")
+    p = sub.add_parser("list", help="list sessions")
+    p.add_argument("--db")
+    p.add_argument("--json", action="store_true")
+    p = sub.add_parser("export", help="export a session as markdown, JSON, or both")
+    p.add_argument("session", nargs="?", default="latest")
+    p.add_argument("--db")
+    p.add_argument("--out")
+    p.add_argument("--format", choices=["bundle", "md", "json"], default="bundle")
+    p = sub.add_parser("import", help="import a session bundle as a new session")
+    p.add_argument("bundle")
+    p.add_argument("--db")
+    p.add_argument("--title")
+    p.add_argument("--directory")
+    p.add_argument("--project-id")
+    p.add_argument("--dry-run", action="store_true")
+    p.add_argument("--keep-time", action="store_true")
+    p = sub.add_parser("path", help="print the resolved database path")
+    p.add_argument("--db")
+    args = parser.parse_args()
+    if not args.command:
+        args.command = "list"
+    return {
+        "list": cmd_list,
+        "export": cmd_export,
+        "import": cmd_import,
+        "path": cmd_path,
+    }[args.command](args)
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

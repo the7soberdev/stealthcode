@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "blue",
+  "label": "Blue Team",
+  "mode": "blue",
+  "theme": "stealthcode",
+  "description": "SOC triage, detection engineering, incident response and forensics."
+}

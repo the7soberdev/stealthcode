@@ -20,11 +20,11 @@ for f in "$PLUGIN/prompts"/*.md; do [[ -s "$f" ]] || EMPTY=$((EMPTY+1)); done
 if [[ "$EMPTY" == "0" ]]; then gate G3_CONTENT 0 "no empty packets"; else gate G3_CONTENT 1 "$EMPTY empty packets"; fi
 
 TOK_OK=1
-for pair in "cyber.md:CYBER_MASTER_ACTIVATE" "re.md:RE_MASTER_ACTIVATE" "red.md:RED_TEAM_ACTIVATE" "blue.md:BLUE_TEAM_ACTIVATE" "purple.md:PURPLE_TEAM_ACTIVATE" "arsenal.md:ARSENAL_ACTIVATE" "cyber-off.md:CYBER_MASTER_OFF"; do
+for pair in "cyber.md:CYBER_MASTER_ACTIVATE" "re.md:RE_MASTER_ACTIVATE" "red.md:RED_TEAM_ACTIVATE" "blue.md:BLUE_TEAM_ACTIVATE" "purple.md:PURPLE_TEAM_ACTIVATE" "ctf.md:CTF_MODE_ACTIVATE" "builder.md:BUILDER_MODE_ACTIVATE" "writer.md:WRITER_MODE_ACTIVATE" "arsenal.md:ARSENAL_ACTIVATE" "cyber-off.md:CYBER_MASTER_OFF"; do
   f="$ROOT/commands/${pair%%:*}"; t="${pair##*:}"
   grep -q "$t" "$f" || TOK_OK=0
 done
-if [[ "$TOK_OK" == "1" ]]; then gate G4_COMMANDS 0 "seven mode commands carry tokens"; else gate G4_COMMANDS 1 "command token missing"; fi
+if [[ "$TOK_OK" == "1" ]]; then gate G4_COMMANDS 0 "ten mode commands carry tokens"; else gate G4_COMMANDS 1 "command token missing"; fi
 
 if timeout 20 stealthcode plugin list 2>/dev/null | grep -q 'cyber-master.*\.stealthcode/config/opencode/plugins/cyber-master/index.js'; then gate G5_DISCOVERY 0 "cyber-master exposed by service"; else gate G5_DISCOVERY 1 "plugin not discovered"; fi
 
@@ -155,7 +155,7 @@ if grep -q 'name: "cyber_export"' "$UTILS/index.js" && python3 -c 'import json;d
 
 if grep -q 'name: "cyber_verify_export"' "$UTILS/index.js"; then gate G24_VERIFY_EXPORT 0 "export verifier registered"; else gate G24_VERIFY_EXPORT 1 "export verifier missing"; fi
 
-if grep -q 'name: "cyber_report"' /home/kevtroneer/.stealthcode/config/opencode/plugins/cyber-utils/index.js; then gate G25_REPORT 0 "report tool registered"; else gate G25_REPORT 1 "report tool missing"; fi
+if grep -q 'name: "cyber_report"' "$UTILS/index.js"; then gate G25_REPORT 0 "report tool registered"; else gate G25_REPORT 1 "report tool missing"; fi
 
 if grep -q 'disarm("DUPLICATE"' "$UTILS/index.js" && grep -q 'disarm("META"' "$UTILS/index.js" && grep -q 'disarm("NO_ARTIFACT"' "$UTILS/index.js" && grep -q 'STALL_SESSION' "$UTILS/index.js" && grep -q 'state.active === false' "$UTILS/index.js"; then gate G26_LOOP_GUARD 0 "duplicate + meta-chain + disarm guards present"; else gate G26_LOOP_GUARD 1 "loop guard missing"; fi
 

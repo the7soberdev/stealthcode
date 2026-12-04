@@ -29,14 +29,19 @@ OPTIONS
   --serve            Alias for --no-ui.
   -v, --version      Print $VERSION and exit.
   -h, --help         Show this help and exit.
+  --banner           Print the boot banner and exit.
 
 COMMANDS
   run                Run a one-shot prompt in the isolated instance.
+  init               First-run setup wizard (config, service password, model, theme).
+  doctor             Check Node/OpenCode/config/plugins/MCP/lock health.
   service            Manage the detached service (start|stop|status|restart).
-  plugin             List/manage plugins.
+  plugin             List, enable, disable, install or remove plugins.
+  session            Export or import a session bundle (md + JSON).
   mcp                Manage MCP servers.
   debug              Diagnostics.
-  verify             Run cyber + loop + lock gate suites.
+  verify             Run isolation report (see also: stealthcode doctor).
+  profile            List or apply a StealthCode profile preset.
   upgrade            Show upgrade guidance (does not switch the pinned core).
 
 EXAMPLES
@@ -59,9 +64,26 @@ case "${1:-}" in
     printf 'stealthcode %s\n' "$VERSION"; exit 0 ;;
   -h|--help|help)
     help; exit 0 ;;
+  --banner)
+    exec bash "$REPO/scripts/stealthcode-banner" ;;
   verify)
     shift
     exec bash "$REPO/scripts/stealthcode-verify" "$@" ;;
+  doctor)
+    shift
+    exec bash "$REPO/bin/stealthcode-doctor" "$@" ;;
+  init)
+    shift
+    exec bash "$REPO/bin/stealthcode-init" "$@" ;;
+  profile)
+    shift
+    exec bash "$REPO/bin/stealthcode-profile" "$@" ;;
+  plugin)
+    shift
+    exec python3 "$REPO/bin/stealthcode-plugin" "$@" ;;
+  session)
+    shift
+    exec python3 "$REPO/bin/stealthcode-session" "$@" ;;
   --core-tui)
     shift
     # Escape hatch: the stock OpenCode 2.1.2 TUI instead of our interface.
@@ -85,6 +107,9 @@ esac
 
 if [[ "${STEALTHCODE_INTERFACE:-1}" == "1" && -x "$REPO/scripts/stealthcode-interface" ]]; then
   # Default: our graphical terminal interface from the repo's TUI modules.
+  if [[ -t 1 && "${STEALTHCODE_BANNER:-1}" != "0" && -x "$REPO/scripts/stealthcode-banner" ]]; then
+    bash "$REPO/scripts/stealthcode-banner" || true
+  fi
   exec "$REPO/scripts/stealthcode-interface" "$@"
 fi
 [[ -x "$LAUNCHER" ]] || die "isolated launcher missing at $LAUNCHER"

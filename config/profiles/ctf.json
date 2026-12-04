@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "ctf",
+  "label": "CTF",
+  "mode": "ctf",
+  "theme": "stealthcode",
+  "description": "Challenge solving across pwn, reverse, crypto, web and forensics."
+}

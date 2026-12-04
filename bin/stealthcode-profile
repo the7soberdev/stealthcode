@@ -1,0 +1,180 @@
+#!/usr/bin/env bash
+# StealthCode profiles — named presets that select a packet mode and theme.
+#
+# The active profile is state, never config. It lives under the isolated state
+# root so the sealed config tree stays byte-for-byte intact.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+STATE_DIR="$STATE/state/opencode"
+ACTIVE="$STATE_DIR/profile.json"
+
+if [[ -d "$STATE/config/opencode/profiles" ]]; then
+  PROFILE_DIR="$STATE/config/opencode/profiles"
+else
+  PROFILE_DIR="$ROOT/config/profiles"
+fi
+
+die() { printf 'stealthcode profile: %s\n' "$*" >&2; exit 1; }
+say() { printf '%s\n' "$*"; }
+
+usage() {
+  cat <<EOF
+StealthCode profiles
+
+USAGE
+  stealthcode profile list            List presets and mark the active one
+  stealthcode profile show            Show the active profile
+  stealthcode profile use <name>      Activate a profile
+  stealthcode profile reset           Return to the default profile
+  stealthcode profile mode            Print only the active packet mode
+  stealthcode profile path            Print the active profile state path
+
+Profiles select the cyber-master packet mode for the next launch. The profile
+file is state under $STATE/state/opencode; no sealed config file is modified.
+
+PROFILES
+$(python3 - "$PROFILE_DIR" <<'PY'
+import json, sys
+from pathlib import Path
+d = Path(sys.argv[1])
+for p in sorted(d.glob("*.json")):
+    if p.name == "profile.schema.json":
+        continue
+    try:
+        obj = json.loads(p.read_text())
+    except Exception:
+        continue
+    print(f"  {obj.get('id', p.stem):<12} {obj.get('label',''):<20} mode={obj.get('mode','')}")
+PY
+)
+EOF
+}
+
+ensure_dir() { mkdir -p "$STATE_DIR"; }
+
+read_active() {
+  python3 - "$ACTIVE" "$PROFILE_DIR" <<'PY'
+import json, sys
+from pathlib import Path
+active_path = Path(sys.argv[1])
+profile_dir = Path(sys.argv[2])
+default = {"id": "default", "label": "Default", "mode": "auto", "theme": "stealthcode",
+           "description": "Full interface, automatic packet routing, no fixed domain mode."}
+try:
+    active = json.loads(active_path.read_text())
+except Exception:
+    active = {}
+if not active.get("id"):
+    active = default
+# Re-read the catalog entry so edits to the preset are reflected in show/list.
+entry_path = profile_dir / f"{active.get('id')}.json"
+if entry_path.is_file():
+    try:
+        merged = json.loads(entry_path.read_text())
+        for key in ("id", "label", "mode", "theme", "description"):
+            if key in merged:
+                active[key] = merged[key]
+    except Exception:
+        pass
+active["active"] = active.get("id") != "default" or active_path.is_file()
+active["path"] = str(active_path)
+print(json.dumps(active, sort_keys=True))
+PY
+}
+
+cmd_list() {
+  python3 - "$PROFILE_DIR" "$ACTIVE" <<'PY'
+import json, sys
+from pathlib import Path
+profile_dir = Path(sys.argv[1])
+active_path = Path(sys.argv[2])
+try:
+    active_id = json.loads(active_path.read_text()).get("id", "default")
+except Exception:
+    active_id = "default"
+rows = []
+for p in sorted(profile_dir.glob("*.json")):
+    if p.name == "profile.schema.json":
+        continue
+    try:
+        obj = json.loads(p.read_text())
+    except Exception:
+        continue
+    rows.append(obj)
+if not any(r.get("id") == "default" for r in rows):
+    rows.insert(0, {"id": "default", "label": "Default", "mode": "auto",
+                    "description": "Full interface, automatic packet routing, no fixed domain mode."})
+for obj in rows:
+    mark = "*" if obj.get("id") == active_id else " "
+    print(f"{mark} {obj.get('id',''):<12} {obj.get('label',''):<20} mode={obj.get('mode',''):<8} {obj.get('description','')}")
+PY
+}
+
+cmd_show() {
+  local json
+  json="$(read_active)"
+  python3 - "$json" <<'PY'
+import json, sys
+obj = json.loads(sys.argv[1])
+print(f"profile:     {obj.get('id')}")
+print(f"label:       {obj.get('label')}")
+print(f"mode:        {obj.get('mode')}")
+print(f"theme:       {obj.get('theme', '(unchanged)')}")
+print(f"description: {obj.get('description','')}")
+print(f"state:       {'active' if obj.get('active') else 'default'}")
+print(f"path:        {obj.get('path')}")
+PY
+}
+
+cmd_use() {
+  local name="${1:-}"
+  [[ -n "$name" ]] || die "usage: stealthcode profile use <name>"
+  local src="$PROFILE_DIR/$name.json"
+  [[ -f "$src" ]] || die "unknown profile '$name' (run: stealthcode profile list)"
+  ensure_dir
+  python3 - "$src" "$ACTIVE" <<'PY'
+import datetime, json, os, sys
+src, active = sys.argv[1], sys.argv[2]
+obj = json.loads(open(src).read())
+out = {
+    "id": obj.get("id"),
+    "label": obj.get("label"),
+    "mode": obj.get("mode"),
+    "theme": obj.get("theme"),
+    "description": obj.get("description"),
+    "activated_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
+}
+tmp = active + ".tmp"
+with open(tmp, "w") as f:
+    json.dump(out, f, indent=2)
+    f.write("\n")
+os.replace(tmp, active)
+print(f"activated {out['id']} (mode={out['mode']}, theme={out.get('theme','unchanged')})")
+PY
+  say "next launch: stealthcode"
+}
+
+cmd_reset() {
+  ensure_dir
+  rm -f "$ACTIVE" "$ACTIVE.tmp"
+  say "profile reset to default (mode=auto)"
+}
+
+cmd_mode() {
+  read_active | python3 -c 'import json,sys; print(json.load(sys.stdin).get("mode","auto"))'
+}
+
+cmd_path() { say "$ACTIVE"; }
+
+case "${1:-list}" in
+  list|ls) cmd_list ;;
+  show|status) cmd_show ;;
+  use|set) shift; cmd_use "${1:-}" ;;
+  reset|clear|default) cmd_reset ;;
+  mode) cmd_mode ;;
+  path) cmd_path ;;
+  -h|--help|help) usage ;;
+  *) die "unknown command '${1}' (run: stealthcode profile --help)" ;;
+esac

@@ -1,0 +1,149 @@
+#!/usr/bin/env bash
+# StealthCode doctor — fast environment and config health check.
+set -uo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+STATE="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
+BASE_CONFIG="${STEALTHCODE_CONFIG:-$STATE/config/opencode/opencode.json}"
+if [[ -f "$STATE/config/opencode/opencode.local.json" ]]; then
+  CONFIG="$STATE/config/opencode/opencode.local.json"
+else
+  CONFIG="$BASE_CONFIG"
+fi
+SERVICE="${STEALTHCODE_SERVICE_CONFIG:-$STATE/config/opencode/service.json}"
+OC_BIN="${STEALTHCODE_BIN:-$HOME/.opencode/bin/opencode}"
+PASS=0; FAIL=0; WARN=0
+say() { printf '%s\n' "$*"; }
+ok()   { printf '[PASS] %s\n' "$*"; PASS=$((PASS+1)); }
+bad()  { printf '[FAIL] %s\n' "$*"; FAIL=$((FAIL+1)); }
+warn() { printf '[WARN] %s\n' "$*"; WARN=$((WARN+1)); }
+
+say "StealthCode doctor"
+say "root:   $ROOT"
+say "state:  $STATE"
+say "config: $CONFIG"
+[[ "$CONFIG" != "$BASE_CONFIG" ]] && say "base:   $BASE_CONFIG"
+say
+
+# Node
+if command -v node >/dev/null 2>&1; then
+  NV=$(node -v 2>/dev/null || true)
+  MAJOR=$(printf '%s' "$NV" | sed -E 's/^v([0-9]+).*/\1/')
+  if [[ "${MAJOR:-0}" -ge 22 ]]; then ok "node $NV (>=22)"; else bad "node $NV found but >=22 required"; fi
+else
+  bad "node not found (install Node.js >=22)"
+fi
+
+# OpenCode binary
+if [[ -x "$OC_BIN" ]]; then
+  OV=$("$OC_BIN" --version 2>/dev/null | head -1 || echo "unknown")
+  ok "OpenCode binary: $OC_BIN ($OV)"
+else
+  warn "OpenCode binary not found at $OC_BIN (set STEALTHCODE_BIN or install OpenCode 2.1.2)"
+fi
+
+# Config files
+if [[ -f "$CONFIG" ]]; then
+  if python3 -c 'import json; json.load(open("'"$CONFIG"'"))' >/dev/null 2>&1; then
+    ok "config JSON valid: $CONFIG"
+  else
+    bad "config JSON invalid: $CONFIG"
+  fi
+else
+  bad "config missing: $CONFIG (run scripts/install.sh or stealthcode init)"
+fi
+
+# Service config
+if [[ -f "$SERVICE" ]]; then
+  if python3 -c 'import json; d=json.load(open("'"$SERVICE"'")); assert d.get("port"); assert d.get("password")' >/dev/null 2>&1; then
+    PW=$(python3 -c 'import json; print(json.load(open("'"$SERVICE"'")).get("password",""))' 2>/dev/null)
+    if [[ "$PW" == "REPLACE_WITH_LOCAL_SERVICE_PASSWORD" || -z "$PW" ]]; then
+      warn "service password is placeholder in $SERVICE"
+    else
+      ok "service config present: $SERVICE"
+    fi
+  else
+    bad "service config invalid: $SERVICE"
+  fi
+else
+  warn "service config missing: $SERVICE"
+fi
+
+# Plugins / MCP summary
+if [[ -f "$CONFIG" ]]; then
+  python3 - "$CONFIG" <<'PY' || true
+import json, sys
+cfg=json.load(open(sys.argv[1]))
+plugins=cfg.get('plugins',[])
+mcp=cfg.get('mcp',{}).get('servers',{})
+print(f'[INFO] plugins: {len(plugins)} configured')
+print(f'[INFO] mcp servers: {len(mcp)} configured')
+for name,s in mcp.items():
+    dis = 'disabled' if s.get('disabled') else 'enabled'
+    print(f'[INFO]   mcp/{name}: {dis}')
+PY
+fi
+
+# Local state dirs
+for d in "$STATE/config/opencode" "$STATE/data/opencode" "$STATE/state/opencode" "$STATE/cache/opencode"; do
+  if [[ -d "$d" ]]; then ok "state dir: $d"; else warn "missing state dir: $d"; fi
+done
+
+# DB
+DB="$STATE/data/opencode/stealthcode.db"
+if [[ -f "$DB" ]]; then
+  ok "session DB exists: $DB"
+  if command -v sqlite3 >/dev/null 2>&1; then
+    if sqlite3 "$DB" "select count(*) from session_v2;" >/dev/null 2>&1; then
+      COUNT=$(sqlite3 "$DB" "select count(*) from session_v2;" 2>/dev/null || echo 0)
+      ok "session DB schema readable ($COUNT sessions)"
+    else
+      warn "session DB has no readable session_v2 table: $DB"
+    fi
+  else
+    warn "sqlite3 not installed; session export/import needs it only for inspection"
+  fi
+else
+  warn "session DB not created yet (normal before first run): $DB"
+fi
+
+# Profile
+PROFILE="$STATE/state/opencode/profile.json"
+if [[ -f "$PROFILE" ]]; then
+  MODE=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode",""))' "$PROFILE" 2>/dev/null || true)
+  if [[ -n "$MODE" ]]; then ok "profile active: mode=$MODE"; else warn "profile file unreadable: $PROFILE"; fi
+else
+  ok "profile inactive (default mode=auto)"
+fi
+
+# Lock
+if [[ -f "$ROOT/config/lock/LOCKED" && -f "$ROOT/config/lock/MANIFEST.sha256" ]]; then
+  ok "sealed manifest present (config/lock)"
+else
+  warn "lock manifest/marker missing in repo config/lock"
+fi
+
+# Port
+PORT=$(python3 -c 'import json; print(json.load(open("'"$SERVICE"'")).get("port",49375))' 2>/dev/null || echo 49375)
+if command -v ss >/dev/null 2>&1; then
+  if ss -ltnp 2>/dev/null | grep -q ":${PORT} "; then
+    warn "port $PORT already listening (service may already be running)"
+  else
+    ok "port $PORT available"
+  fi
+fi
+
+# CLI helpers
+for h in bin/stealthcode-profile bin/stealthcode-plugin bin/stealthcode-session; do
+  if [[ -x "$ROOT/$h" ]]; then ok "CLI helper: $h"; else bad "missing or not executable: $h"; fi
+done
+
+# Gate scripts
+for s in scripts/verify_cyber.sh scripts/verify_loop.sh scripts/verify_lock.sh; do
+  if [[ -f "$ROOT/$s" ]]; then ok "gate script: $s"; else bad "missing gate script: $s"; fi
+done
+
+say
+say "Summary: $PASS PASS / $FAIL FAIL / $WARN WARN"
+if [[ "$FAIL" -gt 0 ]]; then exit 1; fi
+exit 0

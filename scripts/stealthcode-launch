@@ -87,12 +87,30 @@ unset _k _
 # Published installs point the config root at the tree shipped in this repo;
 # local isolated installs keep using their own config dir.
 if [[ "$USE_REPO_CONFIG" == "1" && -f "$REPO_CONFIG_ROOT/opencode.json" ]]; then
-  export XDG_CONFIG_HOME="$STEALTH_ROOT/config"
-  export OPENCODE_CONFIG="$REPO_CONFIG_ROOT/opencode.json"
+  _base_config="$REPO_CONFIG_ROOT/opencode.json"
 else
-  export XDG_CONFIG_HOME="$STEALTH_ROOT/config"
-  export OPENCODE_CONFIG="$STEALTH_ROOT/config/opencode/opencode.json"
+  _base_config="$STEALTH_ROOT/config/opencode/opencode.json"
 fi
+export XDG_CONFIG_HOME="$STEALTH_ROOT/config"
+# A local overlay is written by `stealthcode plugin`; it is a full config copy
+# with the plugin list edited, so the sealed base stays byte-for-byte intact.
+if [[ -f "$STEALTH_ROOT/config/opencode/opencode.local.json" ]]; then
+  export OPENCODE_CONFIG="$STEALTH_ROOT/config/opencode/opencode.local.json"
+else
+  export OPENCODE_CONFIG="$_base_config"
+fi
+export STEALTHCODE_CONFIG_BASE="$_base_config"
+# Profile state selects the packet mode for this launch. The plugin also reads
+# the same file, so the env var is a belt-and-suspenders hint, not the only path.
+_profile_file="$STEALTH_ROOT/state/opencode/profile.json"
+if [[ -f "$_profile_file" ]]; then
+  _profile_mode=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("mode",""))' "$_profile_file" 2>/dev/null || true)
+  if [[ -n "${_profile_mode:-}" ]]; then
+    export STEALTHCODE_PROFILE="$_profile_mode"
+  fi
+  unset _profile_mode
+fi
+unset _base_config _profile_file
 export XDG_DATA_HOME="$STEALTH_ROOT/data"
 export XDG_STATE_HOME="$STEALTH_ROOT/state"
 export XDG_CACHE_HOME="$STEALTH_ROOT/cache"

@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "builder",
+  "label": "Builder",
+  "mode": "builder",
+  "theme": "stealthcode",
+  "description": "Application and systems engineering with appsec and delivery discipline."
+}

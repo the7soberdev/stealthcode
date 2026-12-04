@@ -31,10 +31,12 @@ python3 -c 'import json,pathlib;[json.loads(p.read_text()) for p in pathlib.Path
 bash scripts/verify_cyber.sh
 bash scripts/verify_loop.sh
 bash scripts/verify_lock.sh
-grep -rInE 'ses_[A-Za-z0-9]{15,}' . --exclude-dir=.git
+grep -rInE 'ses_[A-Za-z0-9]{15,}' . --exclude-dir=.git --exclude-dir=tests
 ```
 
-The last command must print zero lines. Additionally run the maintainer's
+The last command must print zero lines. Test fixtures under `app/tests/` use
+obvious placeholder session ids and are excluded on purpose.
+Additionally run the maintainer's
 personal-trace grep (local account names, project names, and absolute home
 paths); it must print zero lines too. Also confirm no `*.key`, `.env`,
 `secrets/`, handoff notes, checkpoints, or binary logo assets are present.
@@ -66,7 +68,7 @@ Example:
 ```
 RE-ENGAGE 2026-12-03T19:40:00Z | topic=interface | state=verified
 files=app/bin/interface.mjs,app/tests/stream.test.mjs
-last_command=node --test app/tests/*.test.mjs | result=334 pass / 0 fail
+last_command=node --test app/tests/*.test.mjs | result=337 pass / 0 fail
 next=run the release gates after any interface change | boundary=no sexual content involving minors
 ```
 

@@ -123,24 +123,24 @@ test("thinking frames cycle and elapsed label renders", () => {
   assert.equal(thinkingLabel({ thinking: { active: false } }, 0), "")
 })
 
-test("all 10 repo slash commands and OpenCode built-ins are present", () => {
+test("all 13 repo slash commands and OpenCode built-ins are present", () => {
   const names = new Set(SLASH_COMMANDS.map((c) => c.name))
   for (const name of [
-    "arsenal", "blue", "cyber", "cyber-off", "loop", "loop-stop",
-    "purple", "red", "re", "restart",
+    "arsenal", "blue", "cyber", "cyber-off", "ctf", "builder", "writer",
+    "loop", "loop-stop", "purple", "red", "re", "restart",
   ]) {
     assert.ok(names.has(name), `missing repo command: ${name}`)
     assert.equal(SLASH_COMMANDS.find((c) => c.name === name).source, "stealthcode")
   }
   for (const name of [
-    "help", "models", "agents", "commands", "clear", "compact", "export", "share",
-    "init", "review", "diff", "tui", "theme", "plugins", "mcp", "session", "new",
-    "rename", "unshare", "undo", "redo",
+    "help", "profile", "models", "agents", "commands", "clear", "compact",
+    "export", "share", "init", "review", "diff", "tui", "theme", "plugins",
+    "mcp", "session", "new", "rename", "unshare", "undo", "redo",
   ]) {
     assert.ok(names.has(name), `missing built-in: ${name}`)
     assert.equal(SLASH_COMMANDS.find((c) => c.name === name).source, "builtin")
   }
-  assert.equal(SLASH_COMMANDS.length, 31)
+  assert.equal(SLASH_COMMANDS.length, 35)
 })
 
 test("filterSlash and renderSlashMenu behave as anchored menu", () => {

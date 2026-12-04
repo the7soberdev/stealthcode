@@ -13,10 +13,21 @@
 | `stealthcode -p "prompt"` / `--prompt` | One prompt, no interface |
 | `stealthcode -c` / `--continue` | Resume last session |
 | `stealthcode -s ID` / `--session` | Resume a specific session |
+| `stealthcode --banner` | Print the boot wordmark and exit |
+| `stealthcode init` | First-run wizard: profile, mode, checks |
+| `stealthcode doctor` | Health check for Node, config, engine, service, profile, and lock |
+| `stealthcode profile list` | List the 11 profile presets and mark the active one |
+| `stealthcode profile use NAME` | Activate a preset and write `$STATE/state/opencode/profile.json` |
+| `stealthcode profile show` / `mode` / `reset` / `path` | Inspect, set the packet mode, clear, or print the state path |
+| `stealthcode plugin list` | State, plugin, and resolved source path |
+| `stealthcode plugin enable` / `disable` / `install` / `remove` / `reset` / `path` | Manage the local overlay without editing the sealed base |
+| `stealthcode session list` | List isolated sessions with message counts and timestamps |
+| `stealthcode session export ID\|latest` | Write a Markdown + JSON bundle |
+| `stealthcode session import FILE` | Insert a bundle as a new session (`--dry-run` supported) |
 | `stealthcode run ...` | One-shot run in the isolated instance |
-| `stealthcode verify` | Run cyber + loop + lock gate suites |
+| `stealthcode verify` | Run the isolation report (roots, config sources, plugins, database) |
 | `stealthcode service ...` | start / stop / status / restart |
-| `stealthcode plugin ...`, `stealthcode mcp ...`, `stealthcode debug ...` | passed through to the core |
+| `stealthcode mcp ...`, `stealthcode debug ...` | passed through to the core |
 | `stealthcode /path/to/project` | Start the interface in that directory |
 
 ## Headless mode
@@ -40,6 +51,14 @@ The old local launcher forwarded `-v`/`--version` straight to the OpenCode binar
 bash scripts/install.sh          # installs to ~/.local/bin by default
 export PATH="$HOME/.local/bin:$PATH"
 stealthcode --version            # stealthcode 1.0.0
+stealthcode init                 # first-run profile and checks
+stealthcode doctor               # verify the install
+```
+
+The published one-command bootstrap is:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/the7soberdev/stealthcode/main/scripts/bootstrap.sh | bash
 ```
 
 `install.sh` is idempotent: it seeds the config tree only when empty and never overwrites an existing config or credential. Override with `STEALTHCODE_PREFIX` and `STEALTHCODE_ROOT`. The installer locates an existing OpenCode binary; if the 2.1.2 core lives elsewhere, set `STEALTHCODE_BIN`.

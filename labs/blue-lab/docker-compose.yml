@@ -1,0 +1,28 @@
+name: stealthcode-blue-lab
+
+services:
+  # Isolated analyst shell with python3, reading the synthetic logs
+  # read-only. No published ports, no outbound connectivity.
+  #
+  #   docker compose -f labs/blue-lab/docker-compose.yml run --rm logtool sh
+  logtool:
+    image: python:3.12-alpine
+    container_name: blue-logtool
+    command: ["sleep", "infinity"]
+    working_dir: /logs
+    volumes:
+      - ./logs:/logs:ro
+    networks:
+      - blue-net
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    restart: "no"
+
+networks:
+  blue-net:
+    name: stealthcode-blue-net
+    driver: bridge
+    internal: true

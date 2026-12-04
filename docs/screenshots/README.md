@@ -1,117 +1,129 @@
-# Screenshot capture standard
+# Screenshots
 
-Status: **no screenshots captured yet.** Every row in `INDEX.md` is `pending`.
-This directory currently holds only `INDEX.md` and this file — no PNG, AVIF or
-other binary has been added.
+Status: **52 PNGs at 1920x1080 are present in this directory** and are tracked
+in git. `INDEX.md` is the authority for the filename to state mapping. Every
+row in `INDEX.md` is `captured`, and every filename it lists exists here.
 
-## HTML preview capture harness
+Current contents:
 
-All 52 states also have self-contained HTML preview pages generated from this
-index by `scripts/capture/generate-pages.mjs` (dependency-free Node ESM). Run
-`node scripts/capture/generate-pages.mjs`, then open each page from
-`scripts/capture/PAGES.json` with Playwright MCP at 1920×1080 and screenshot it
-to `docs/screenshots/<filename>`. The pages render frames from
-`app/src/tui/render.js`, `app/src/desktop/render.js` and
-`app/src/ollie/shell.js`; the four StealthCode permission/brand states use
-labeled placeholder panels with the exact greyscale palette. Full run, capture
-and verification steps are in `scripts/capture/README.md`. This harness does
-not write to this directory or change `INDEX.md`.
+- `INDEX.md` — 52 rows: 25 TUI, 9 desktop/web, 1 mobile, 13 Ollie, 4
+  StealthCode-specific.
+- 52 `.png` files, one per INDEX row.
+- This README.
 
-## Capture surface
+Do not rename a file after capture. If a state is re-captured, overwrite the
+existing filename and keep the INDEX row in sync.
 
-- **All captures** run through Playwright MCP. First call is always
-  `browser_resize({ width: 1920, height: 1080 })` — 1920×1080 is the fixed
-  viewport for every frame in ADR-0007 §3.
-- **TUI frames** come from a real terminal rendered in a browser (ttyd), not a
-  mock or an ASCII export. The shell is forced to a **100-column cell grid**
-  and **truecolor** before any state is staged.
-- **Desktop/web frames** come from the local web server at port `49374`
-  (mac/Linux/WSL; `28894` on Windows) or the Tauri desktop surface. No remote
-  target, no real credential, no generated content outside the test fixture.
-- Screenshots use `browser_take_screenshot` with `type: "png"`,
-  `fullPage: false`, `scale: "css"`, and an explicit `filename` relative to the
-  workspace root.
+## Browse
+
+Start with:
+
+| File | State |
+|---|---|
+| `tui-01-home-idle.png` | Home, idle: tab strip, empty transcript, composer |
+| `tui-03-session-running.png` | Assistant streaming, spinner, `esc interrupt` footer |
+| `tui-06-permission-allow-once.png` | Permission dialog, `Allow once` selected |
+| `tui-13-diff-viewer-tree.png` | Diff viewer, tree source |
+| `ollie_welcome_default_dark.png` | Ollie welcome screen, ASCII wordmark |
+| `stealth-01-operator-badge.png` | Operator badge in sidebar/titlebar |
+
+The full table, with the capture command for each row, is `INDEX.md`.
+
+## Capture standard
+
+- Playwright MCP, browser resized to **1920x1080** before every capture.
+- TUI frames come from a real terminal in a browser (ttyd), forced to a
+  **100-column cell grid** and **truecolor**.
+- Desktop/web frames come from the local web server or the Tauri surface.
+- `browser_take_screenshot` with `type: "png"`, `fullPage: false`,
+  `scale: "css"`, and an explicit filename relative to the workspace root.
+- No remote target, no real credential, no generated content outside the test
+  fixture.
 
 ## Terminal-in-browser setup (TUI frames)
 
 ```sh
-# one-time, per capture session
 ttyd -p 7681 env TERM=xterm-256color COLORTERM=truecolor \
   bash -c 'stty cols 100; exec bash'
 ```
 
-Then, in Playwright MCP:
+Then:
 
 ```
 browser_resize({ width: 1920, height: 1080 })
 browser_navigate({ url: "http://127.0.0.1:7681/" })
-browser_press_key({ key: "<state-specific key>" })   # repeat for the staged state
+browser_press_key({ key: "<state-specific key>" })
 browser_take_screenshot({ filename: "docs/screenshots/<filename>.png", type: "png", fullPage: false, scale: "css" })
 ```
 
 `stty cols 100` enforces the cell grid. `TERM=xterm-256color` plus
-`COLORTERM=truecolor` keeps the OpenTUI palette exact. The browser viewport is
-1920×1080; the terminal fills it. Tab markers, permission dialogs, composer
-iconography and the metadata/footer rows must all be visible in the frame.
+`COLORTERM=truecolor` keeps the palette exact. Tab markers, permission dialogs,
+composer iconography, and the metadata/footer rows must be visible.
 
 ## Desktop/web setup
 
 ```
 browser_resize({ width: 1920, height: 1080 })
-browser_emulate_media({ colorScheme: "dark", media: "screen" })   # or "light"
+browser_emulate_media({ colorScheme: "dark", media: "screen" })
 browser_navigate({ url: "http://127.0.0.1:49374/<state>" })
 browser_take_screenshot({ filename: "docs/screenshots/<filename>.png", type: "png", fullPage: false, scale: "css" })
 ```
 
-The mobile frame (`mobile-01-session-steer.png`) is staged in the same
-1920×1080 canvas with a 390×844 emulated device pane; all touch targets must be
-≥44px. Record that override in the `capture command` column of `INDEX.md`.
+The mobile frame (`mobile-01-session-steer.png`) uses a 390x844 emulated device
+pane inside the 1920x1080 canvas; touch targets must be >= 44px.
+
+## HTML preview fixtures
+
+`scripts/capture/generate-pages.mjs` renders 52 self-contained HTML preview
+pages into `scripts/capture/pages/`, one per INDEX row, and writes
+`scripts/capture/PAGES.json`. Regenerate them with:
+
+```bash
+node scripts/capture/generate-pages.mjs
+```
+
+The capture driver is `scripts/capture/capture-pngs.mjs`; the full run steps are
+in `scripts/capture/README.md`. The fixtures do not modify this directory or
+`INDEX.md`.
 
 ## Helper definitions used in INDEX.md
 
 | Helper | Expands to |
 |---|---|
-| `capture-tui <filename> state=<id> [theme=<id>] [variant=<dark\|light>] [palette=<name>]` | `browser_resize` → `browser_navigate` ttyd → staged keys for `<id>` → `browser_take_screenshot` into `docs/screenshots/<filename>` |
-| `capture-app <filename> state=<id> [theme=<id>] [viewport=WxH]` | `browser_resize` → `browser_emulate_media` → `browser_navigate` local server → `browser_take_screenshot` into `docs/screenshots/<filename>` |
+| `capture-tui <filename> state=<id> [theme=<id>] [variant=<dark\|light>] [palette=<name>]` | resize, navigate ttyd, stage keys, screenshot into `docs/screenshots/<filename>` |
+| `capture-app <filename> state=<id> [theme=<id>] [viewport=WxH]` | resize, emulate media, navigate local server, screenshot into `docs/screenshots/<filename>` |
 
-Theme is selected from our own registry in `design/themes/` (`opencode`,
-`stealthcode`, `ollie`). Base engine is OpenCode **2.1.2**; do not select a 2.4
-theme ID such as `opencode-classic` — it does not exist at the base (ADR §12.1,
-§12.4).
+Theme is selected from `design/themes/` (`opencode`, `stealthcode`, `ollie`).
+The base engine is OpenCode 2.1.2; do not select a 2.4 theme ID such as
+`opencode-classic`, which does not exist at the base.
 
 ## Naming
 
-- Exact filenames from ADR-0007 §3, lowercase, `.png` extension.
-- TUI OpenCode states: `tui-NN-short-state.png` (zero-padded two digits).
-- Desktop/web OpenCode states: `app-NN-short-state.png`.
+- Exact filenames from ADR-0007 §3, lowercase, `.png`.
+- TUI: `tui-NN-short-state.png` (zero-padded two digits).
+- Desktop/web: `app-NN-short-state.png`.
 - Mobile: `mobile-NN-short-state.png`.
-- Ollie states: `ollie_<state>_<variant>.png`, underscore-separated, as named in
-  the ADR (no renumbering).
-- StealthCode states: `stealth-NN-short-state.png`.
-- Do not rename a file after capture; `INDEX.md` is the authority for the
-  filename → state mapping.
+- Ollie: `ollie_<state>_<variant>.png`.
+- StealthCode: `stealth-NN-short-state.png`.
 
-## Truecolor and grid checklist
+## Checklist before replacing a frame
 
-1. `browser_resize` returned 1920×1080.
+1. `browser_resize` returned 1920x1080.
 2. `stty size` inside ttyd reports 100 columns.
-3. `TERM=xterm-256color`, `COLORTERM=truecolor` present in the terminal's
-   environment; no 256-color fallback dithering in the frame.
+3. `TERM=xterm-256color` and `COLORTERM=truecolor` are set; no 256-color
+   dithering in the frame.
 4. Correct theme id and variant loaded from `design/themes/`.
-5. Feature flags that are absent at 2.1.2 (browser v2, speed chip, MCP push)
-   show the disabled control with its "requires newer base" label, never a dead
-   button and never a 2.4-only call.
-6. Blank composer menu frame (`app-05`, `stealth-04`) renders a reserved
-   container with **zero** items; every future slot stays flag-off.
-7. Final PNG inspected at 1920×1080 before status changes from `pending`.
+5. Features absent at 2.1.2 (browser v2, speed chip, MCP push) show the
+   disabled control with its "requires newer base" label.
+6. The blank composer menu (`app-05`, `stealth-04`) renders zero items.
+7. The PNG is inspected at 1920x1080 before the INDEX row stays `captured`.
 
-## After capture
+## Verification
 
-- Generate 480px-wide thumbnails into `docs/screenshots/thumbs/` and a
-  `docs/screenshots/contact-sheet.png` (ADR §3). Both are binaries and are
-  generated at capture time, not committed by this text-only build step.
-- Update each row of `INDEX.md` from `pending` to `captured`, and record the
-  exact command variant used if it differs from the helper form.
-- Verification target from ADR §10: 48 counted PNG files, each referenced in
-  `INDEX.md`. Four additional StealthCode-specific states are tracked in a
-  separate table in `INDEX.md` (52 filenames are named in §3 in total).
+```bash
+ls docs/screenshots/*.png | wc -l        # 52
+file docs/screenshots/tui-01-home-idle.png  # PNG image data, 1920 x 1080
+```
+
+The count is checked in CI as a non-blocking notice; the 52 HTML fixtures are a
+hard check.

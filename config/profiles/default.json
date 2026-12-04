@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "default",
+  "label": "Default",
+  "mode": "auto",
+  "theme": "stealthcode",
+  "description": "Full interface, automatic packet routing, no fixed domain mode."
+}

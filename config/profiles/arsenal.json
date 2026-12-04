@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "arsenal",
+  "label": "Arsenal",
+  "mode": "arsenal",
+  "theme": "stealthcode",
+  "description": "Every packet in the library, no routing filter."
+}

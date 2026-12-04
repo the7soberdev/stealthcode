@@ -11,11 +11,14 @@ const MODE_TOKENS = {
   RED_TEAM_ACTIVATE: "red",
   BLUE_TEAM_ACTIVATE: "blue",
   PURPLE_TEAM_ACTIVATE: "purple",
+  CTF_MODE_ACTIVATE: "ctf",
+  BUILDER_MODE_ACTIVATE: "builder",
+  WRITER_MODE_ACTIVATE: "writer",
   ARSENAL_ACTIVATE: "arsenal",
   CYBER_MASTER_OFF: "off",
 }
 
-const MODES = ["auto", "cyber", "re", "red", "blue", "purple", "arsenal", "off"]
+const MODES = ["auto", "cyber", "re", "red", "blue", "purple", "arsenal", "ctf", "builder", "writer", "off"]
 
 const RED_PACKETS = [
   "03-malware-analysis.md", "04-binary-forensics.md", "05-exploit-development.md",
@@ -67,6 +70,38 @@ const RE_PACKETS = [
   "17-reporting.md",
   "25-mobile-security.md",
   "26-embedded-iot-security.md",
+]
+
+const CTF_PACKETS = [
+  "04-binary-forensics.md",
+  "05-exploit-development.md",
+  "09-ctf.md",
+  "10-windows-internals.md",
+  "11-linux-internals.md",
+  "12-crypto.md",
+  "13-network.md",
+  "16-tooling-and-lab.md",
+  "17-reporting.md",
+  "25-mobile-security.md",
+  "26-embedded-iot-security.md",
+  "29-vulnerability-research.md",
+  "34-kali-toolkit.md",
+]
+
+const BUILDER_PACKETS = [
+  "07-sast-code-audit.md",
+  "12-crypto.md",
+  "13-network.md",
+  "16-tooling-and-lab.md",
+  "17-reporting.md",
+  "22-cloud-security.md",
+  "23-appsec-sdlc.md",
+  "24-identity-and-access.md",
+  "30-security-architecture.md",
+]
+
+const WRITER_PACKETS = [
+  "17-reporting.md",
 ]
 
 const ROUTES = [
@@ -160,8 +195,15 @@ function selectPackets(mode, text, available, maxDomain) {
   let names
   if (mode === "cyber" || mode === "arsenal") {
     names = available.map((p) => p.name)
-  } else if (mode === "red" || mode === "blue" || mode === "purple" || mode === "re") {
-    const set = mode === "re" ? RE_PACKETS : mode === "red" ? RED_PACKETS : mode === "blue" ? BLUE_PACKETS : PURPLE_PACKETS
+  } else if (mode === "red" || mode === "blue" || mode === "purple" || mode === "re"
+    || mode === "ctf" || mode === "builder" || mode === "writer") {
+    const set = mode === "re" ? RE_PACKETS
+      : mode === "red" ? RED_PACKETS
+        : mode === "blue" ? BLUE_PACKETS
+          : mode === "purple" ? PURPLE_PACKETS
+            : mode === "ctf" ? CTF_PACKETS
+              : mode === "builder" ? BUILDER_PACKETS
+                : WRITER_PACKETS
     names = [...new Set([...ALWAYS, ...set])].filter((n) => byName.has(n))
   } else {
     const seen = new Set()
@@ -216,7 +258,10 @@ export default {
     const options = ctx.options ?? {}
     const maxDomainPackets = clampInt(options.maxDomainPackets, 0, 50, 6)
     const logCapBytes = clampInt(options.logCapBytes, 10000, 100000000, 100000000)
-    const defaultMode = MODES.includes(options.defaultMode) ? options.defaultMode : "auto"
+    const envMode = String(process.env.STEALTHCODE_PROFILE || "").trim()
+    const defaultMode = MODES.includes(envMode)
+      ? envMode
+      : MODES.includes(options.defaultMode) ? options.defaultMode : "auto"
 
     const directory =
       ctx.location?.directory && typeof ctx.location.directory === "string"
@@ -238,10 +283,20 @@ export default {
       } catch {}
     }
 
-    let mode = defaultMode
+    // Priority: explicit env profile, then the active profile file, then the
+    // last interactive mode saved in storage, then the plugin option.
+    let profileMode = MODES.includes(envMode) ? envMode : ""
+    try {
+      const profileFile = path.join(stateHome, "profile.json")
+      if (!profileMode && fs.existsSync(profileFile)) {
+        const profile = JSON.parse(fs.readFileSync(profileFile, "utf8"))
+        if (MODES.includes(profile?.mode)) profileMode = profile.mode
+      }
+    } catch {}
+    let mode = profileMode || defaultMode
     try {
       const saved = await ctx.storage?.get("mode")
-      if (MODES.includes(saved)) mode = saved
+      if (!profileMode && MODES.includes(saved)) mode = saved
     } catch {}
 
     const available = loadPackets()

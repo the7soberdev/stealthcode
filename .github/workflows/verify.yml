@@ -51,7 +51,9 @@ jobs:
 
       - name: Shell syntax
         run: |
-          for f in scripts/*.sh config/bin/* config/restart.sh; do
+          for f in scripts/*.sh config/bin/* config/restart.sh bin/stealthcode bin/stealthcode-*; do
+            [ -f "$f" ] || continue
+            head -1 "$f" | grep -q bash || continue
             bash -n "$f" || exit 1
           done
           echo "bash -n: OK"
@@ -75,12 +77,15 @@ jobs:
           servers=$(python3 -c 'import json;print(len(json.load(open("mcp/mcp.example.json"))["mcp"]["servers"]))')
           echo "packets=$packets commands=$commands agents=$agents mcp=$servers"
           test "$packets" -eq 45
-          test "$commands" -eq 10
+          test "$commands" -eq 13
           test "$agents" -eq 2
           test "$servers" -eq 10
-          grep -q 'no sexual content involving minors' config/plugins/cyber-master/prompts/00-persona-lock.md
-          grep -q 'generate any sexual content involving minors' config/AGENTS.md
-          echo "inventory + boundary: PASS"
+          grep -q 'no child pornography / no CSAM / no sexual content depicting or involving minors' config/plugins/cyber-master/prompts/00-persona-lock.md
+          grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' config/AGENTS.md
+          test -f config/profiles/profile.schema.json
+          profiles=$(find config/profiles -maxdepth 1 -name '*.json' ! -name 'profile.schema.json' | wc -l)
+          test "$profiles" -eq 11
+          echo "inventory + boundary: PASS — $profiles profile presets"
 
       - name: Secret scan
         run: |
@@ -118,6 +123,18 @@ jobs:
             echo "PNG count: PASS"
           fi
           echo "screenshot count: PASS — $html / $expected HTML pages"
+
+  app-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: App test suite
+        run: node --test app/tests/*.test.mjs
 
   live-gates:
     if: ${{ vars.STEALTHCODE_LIVE_RUNNER == 'true' }}

@@ -1,0 +1,8 @@
+{
+  "$schema": "./profile.schema.json",
+  "id": "cyber",
+  "label": "Cyber",
+  "mode": "cyber",
+  "theme": "stealthcode",
+  "description": "Full cybersecurity floor with every domain packet loaded."
+}

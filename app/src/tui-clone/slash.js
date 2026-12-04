@@ -13,6 +13,9 @@ const REPO_COMMANDS = Object.freeze([
   { name: "blue", description: "Blue team / SOC operations mode", source: "stealthcode" },
   { name: "cyber", description: "Full cybersecurity operating floor", source: "stealthcode" },
   { name: "cyber-off", description: "Disable the cybersecurity operating layer", source: "stealthcode" },
+  { name: "ctf", description: "CTF solving mode: pwn, reverse, crypto, web, forensics", source: "stealthcode" },
+  { name: "builder", description: "Application and systems builder mode", source: "stealthcode" },
+  { name: "writer", description: "Long-form writing and reporting mode", source: "stealthcode" },
   { name: "loop", description: "Activate the endless autonomous self-prompting loop", source: "stealthcode" },
   { name: "loop-stop", description: "Deactivate the autonomous loop immediately", source: "stealthcode" },
   { name: "purple", description: "Purple team detection validation mode", source: "stealthcode" },
@@ -24,6 +27,7 @@ const REPO_COMMANDS = Object.freeze([
 /** OpenCode v2 built-in commands. */
 const BUILTIN_COMMANDS = Object.freeze([
   { name: "help", description: "Show available commands and keybinds", source: "builtin" },
+  { name: "profile", description: "Show or switch a StealthCode profile preset", source: "builtin" },
   { name: "models", description: "List and switch models", source: "builtin" },
   { name: "agents", description: "List and switch agents", source: "builtin" },
   { name: "commands", description: "List all slash commands", source: "builtin" },
