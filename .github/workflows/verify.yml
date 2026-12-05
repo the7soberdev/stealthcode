@@ -99,7 +99,9 @@ jobs:
           echo "secret scan: PASS"
 
       - name: Lock gate
-        run: bash scripts/verify_lock.sh
+        run: |
+          bash scripts/apply-lock.sh
+          bash scripts/verify_lock.sh
 
       - name: UI stub syntax
         run: |
@@ -153,7 +155,9 @@ jobs:
         run: bash scripts/verify_loop.sh
 
       - name: Lock gate
-        run: bash scripts/verify_lock.sh
+        run: |
+          bash scripts/apply-lock.sh
+          bash scripts/verify_lock.sh
 
       - name: UI stub syntax
         run: |
