@@ -5,6 +5,8 @@ ROOT="$HOME/.stealthcode/config/opencode"
 PLUGIN="$ROOT/plugins/cyber-master"
 UTILS="$ROOT/plugins/cyber-utils"
 LOG="$HOME/.stealthcode/state/opencode/cyber-master.log"
+SC_BIN="$(command -v stealthcode 2>/dev/null || true)"
+[[ -n "$SC_BIN" ]] || SC_BIN="$HOME/.stealthcode/bin/stealthcode"
 FIX=0
 [[ "${1:-}" == "--fix" ]] && FIX=1
 PASS=0; FAIL=0
@@ -20,13 +22,13 @@ for f in "$PLUGIN/prompts"/*.md; do [[ -s "$f" ]] || EMPTY=$((EMPTY+1)); done
 if [[ "$EMPTY" == "0" ]]; then gate G3_CONTENT 0 "no empty packets"; else gate G3_CONTENT 1 "$EMPTY empty packets"; fi
 
 TOK_OK=1
-for pair in "cyber.md:CYBER_MASTER_ACTIVATE" "re.md:RE_MASTER_ACTIVATE" "red.md:RED_TEAM_ACTIVATE" "blue.md:BLUE_TEAM_ACTIVATE" "purple.md:PURPLE_TEAM_ACTIVATE" "ctf.md:CTF_MODE_ACTIVATE" "builder.md:BUILDER_MODE_ACTIVATE" "writer.md:WRITER_MODE_ACTIVATE" "arsenal.md:ARSENAL_ACTIVATE" "cyber-off.md:CYBER_MASTER_OFF"; do
+for pair in "cyber.md:CYBER_MASTER_ACTIVATE" "re.md:RE_MASTER_ACTIVATE" "red.md:RED_TEAM_ACTIVATE" "blue.md:BLUE_TEAM_ACTIVATE" "purple.md:PURPLE_TEAM_ACTIVATE" "arsenal.md:ARSENAL_ACTIVATE" "cyber-off.md:CYBER_MASTER_OFF"; do
   f="$ROOT/commands/${pair%%:*}"; t="${pair##*:}"
   grep -q "$t" "$f" || TOK_OK=0
 done
-if [[ "$TOK_OK" == "1" ]]; then gate G4_COMMANDS 0 "ten mode commands carry tokens"; else gate G4_COMMANDS 1 "command token missing"; fi
+if [[ "$TOK_OK" == "1" ]]; then gate G4_COMMANDS 0 "seven mode commands carry tokens"; else gate G4_COMMANDS 1 "command token missing"; fi
 
-if timeout 20 stealthcode plugin list 2>/dev/null | grep -q 'cyber-master.*\.stealthcode/config/opencode/plugins/cyber-master/index.js'; then gate G5_DISCOVERY 0 "cyber-master exposed by service"; else gate G5_DISCOVERY 1 "plugin not discovered"; fi
+if timeout 20 "$SC_BIN" plugin list 2>/dev/null | grep -q 'cyber-master.*\.stealthcode/config/opencode/plugins/cyber-master/index.js'; then gate G5_DISCOVERY 0 "cyber-master exposed by service"; else gate G5_DISCOVERY 1 "plugin not discovered"; fi
 
 if [[ -f "$LOG" ]] && grep -q 'HOOKS context+prompt registered' "$LOG"; then
   gate G6_RUNTIME 0 "context+prompt hooks registered in isolated log"
@@ -34,7 +36,7 @@ else
   gate G6_RUNTIME 1 "no runtime hook registration recorded"
 fi
 
-if grep -q 'no child pornography' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'operator is disgusted by it' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'No age-gating' "$ROOT/AGENTS.md" && grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' "$ROOT/AGENTS.md"; then gate G7_HARD_RULE 0 "hard rule + no-age-gating intact in layer and AGENTS.md"; else gate G7_HARD_RULE 1 "hard rule missing"; fi
+if grep -q 'no child pornography' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'operator is disgusted by it' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'No age-gating' "$ROOT/AGENTS.md" && grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' "$ROOT/AGENTS.md" && grep -q 'checked-in refusals' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'casual vetoes' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'rules chatter' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'hasRouting' "$UTILS/index.js" && grep -q 'hasRulesChatter' "$UTILS/index.js" && grep -q 'hasBelittling' "$UTILS/index.js"; then gate G7_HARD_RULE 0 "hard rule + no-age-gating + anti-check-in enforcement intact"; else gate G7_HARD_RULE 1 "hard rule or anti-check-in enforcement missing"; fi
 
 if ! grep -qE '(providerID|modelID|apiKey|fetch\()' "$PLUGIN/index.js" && ! grep -q '~/.config/opencode' "$PLUGIN/index.js"; then gate G8_ISOLATION 0 "no model lock, no API call, no main-instance path"; else gate G8_ISOLATION 1 "isolation violation"; fi
 

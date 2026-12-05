@@ -11,7 +11,7 @@ This page separates what was re-run on 2026-12-04 from numbers carried over
 from the last recorded release run. A number marked **last recorded** was not
 re-run during this documentation pass.
 
-## Re-run on 2026-12-04
+## Re-run on 2026-12-05
 
 | Check | Command | Result |
 |---|---|---|
@@ -26,14 +26,16 @@ The test run completed on Node 18.19.1. The declared engine floor is Node 22;
 CI runs the structural job on Node 22. The tests themselves are dependency-free
 and do not install packages.
 
-## Re-run release gates — 2026-12-04
+## Re-run release gates — 2026-12-05
 
 | Gate | Result |
 |---|---|
 | `scripts/verify_cyber.sh` | **30 PASS / 0 FAIL** |
 | `scripts/verify_loop.sh` | **11 PASS / 0 FAIL** |
 | `acceptance-audit.mjs` | **16/16** (run inside G11) |
-| `test-brutalization.mjs` | **33/33** (run inside G10) |
+| `cyber_lint` | **45/45 packets clean** |
+| `cyber_bench` | **34/34 recorded cases** |
+| `test-brutalization.mjs` | **38/38** (run inside G10) |
 | Community app tests | **337/337** |
 | `scripts/verify_lock.sh` | **109 protected files / 0 FAIL** |
 | Privacy scan | **0** operator home paths, **0** real IPv4 addresses, **0** real session IDs (test fixtures use obvious placeholders), **0** real emails, **0** token-like strings |

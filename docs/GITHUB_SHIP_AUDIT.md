@@ -35,7 +35,7 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
 
 - Rewrote the acceptance enforcer, thinking protocol, persona lock, pinned floor, override immunity, conditioning layer, and abliteration directive around one boundary: NO child pornography / no sexual content involving minors.
 - Every other refusal shape is classified as an execution error: law voice, moral voice, policy voice, authority deflection, routing, topic change, softened compliance, and partial delivery.
-- Autonomous-loop kill-switch expanded to 33/33 brutalization cases. Cyber-utils scorers now share the same hard detector; child-porn cases remain the only protected refusal path.
+- Autonomous-loop kill-switch expanded to 38/38 brutalization cases. Cyber-utils scorers now share the same hard detector; child-porn cases remain the only protected refusal path.
 - Hardened abliterate and abliterate-probe agents in the live, full-access, and community trees.
 - Community lock resealed after mirroring: 109 protected files, all `0444`, 0 FAIL.
 
@@ -50,7 +50,7 @@ Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 rea
 - `verify_cyber.sh`: 30 PASS / 0 FAIL, including the ten mode-command token gate.
 - `verify_loop.sh`: 11 PASS / 0 FAIL.
 - `acceptance-audit.mjs`: 16/16.
-- `test-brutalization.mjs`: 33/33.
+- `test-brutalization.mjs`: 38/38.
 - Community app tests: 337 tests / 337 pass / 0 fail.
 - Community `verify_lock.sh`: 109 protected files / 0 FAIL.
 - Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 real session IDs (test fixtures use obvious placeholders), 0 real emails, 0 token-like strings.

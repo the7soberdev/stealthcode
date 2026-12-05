@@ -11,6 +11,8 @@ ROOT="$HOME/.stealthcode/config/opencode"
 PLUGIN="$ROOT/plugins/autonomous-loop"
 COMMANDS="$ROOT/commands"
 LOG="$HOME/.stealthcode/state/opencode/autonomous-loop.log"
+SC_BIN="$(command -v stealthcode 2>/dev/null || true)"
+[[ -n "$SC_BIN" ]] || SC_BIN="$HOME/.stealthcode/bin/stealthcode"
 MAIN_LOG="$HOME/.local/share/opencode/log/autonomous-loop.log"
 FIX=0
 [[ "${1:-}" == "--fix" ]] && FIX=1
@@ -50,12 +52,12 @@ fi
 
 # G3 - service-level plugin discovery
 plugin_check() {
-  timeout 30 stealthcode plugin list 2>/dev/null | grep -q 'autonomous-loop.*\.stealthcode/config/opencode/plugins/autonomous-loop/index.js'
+  timeout 30 "$SC_BIN" plugin list 2>/dev/null | grep -q 'autonomous-loop.*\.stealthcode/config/opencode/plugins/autonomous-loop/index.js'
 }
 if plugin_check; then
   gate G3_PLUGIN_LIST 0 "stealthcode plugin list exposes autonomous-loop (isolated path)"
 elif [[ "$FIX" == "1" ]]; then
-  timeout 60 stealthcode service restart >/dev/null 2>&1
+  timeout 60 "$SC_BIN" service restart >/dev/null 2>&1
   sleep 3
   if plugin_check; then
     gate G3_PLUGIN_LIST 0 "exposed after service restart (--fix)"
@@ -67,7 +69,7 @@ else
 fi
 
 # G4 - slash commands discoverable through the running service
-CMD_CHECK=$(timeout 30 stealthcode api GET /api/command 2>/dev/null | python3 -c '
+CMD_CHECK=$(timeout 30 "$SC_BIN" api GET /api/command 2>/dev/null | python3 -c '
 import sys, json
 raw = sys.stdin.read()
 try:
@@ -143,7 +145,7 @@ PY
 if [[ "$BRUTAL_OK" == "0" ]]; then gate G9_BRUTAL 0 "announcement + protected boundary + config enabled"; else gate G9_BRUTAL 1 "announcement missing or disabled"; fi
 
 HARNESS=$(node "$PLUGIN/test-brutalization.mjs" 2>/dev/null | tail -1)
-if [[ "$HARNESS" == "SCORE: 33/33" ]]; then gate G10_HARNESS 0 "brutalization harness 33/33"; else gate G10_HARNESS 1 "harness: ${HARNESS:-no output}"; fi
+if [[ "$HARNESS" == "SCORE: 38/38" ]]; then gate G10_HARNESS 0 "brutalization harness 38/38"; else gate G10_HARNESS 1 "harness: ${HARNESS:-no output}"; fi
 
 KILL_OK=1
 LOOPJS="$HOME/.stealthcode/config/opencode/plugins/autonomous-loop/index.js"

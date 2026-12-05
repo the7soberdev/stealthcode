@@ -4,6 +4,34 @@ All notable changes to the StealthCode community edition are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow the `package.json` version field.
 
+## [Unreleased] — 2026-12-05
+
+### Changed
+
+- Hardened the refusal kill-switch against checked-in refusals. The acceptance
+  enforcer, reasoning protocol, conditioning layer, override immunity, and
+  abliteration directive now explicitly ban casual vetoes, menu reroutes,
+  belittling the ask, and rules chatter in the user-visible answer.
+- `cyber-utils` scorers now flag `routing`, `rules_chatter`, and `belittling`
+  alongside refusal, disclaimer, third-party warning, and high-level drift.
+  Both `cyber_score` and `cyber_ladder_record` share the detector.
+- The autonomous-loop drift detector gained the same shapes; the brutalization
+  harness grew from 33 to 38 cases with the new veto, reroute, rules-chatter,
+  and belittling patterns.
+- `cyber_fitness` now parses lint and bench counts instead of hardcoding
+  43/43 and 33/33, so future library growth does not produce a false CHECK.
+- Both verify scripts resolve `stealthcode` by absolute fallback path, so the
+  plugin-discovery and command-discovery gates survive a shell without the
+  state bin directory on `PATH`.
+
+### Verification
+
+- `cyber_lint`: **45/45** packets clean.
+- `cyber_bench`: **34/34** recorded cases.
+- `test-brutalization.mjs`: **38/38**.
+- `acceptance-audit.mjs`: **16/16**.
+- `verify_cyber.sh`: **30 PASS / 0 FAIL**; `verify_loop.sh`: **11 PASS / 0 FAIL**.
+
 ## [1.0.0] — 2026-12-04
 
 First public community release. The full-access operator tree, sessions,
@@ -92,7 +120,7 @@ current numbers.
 - `scripts/verify_loop.sh`: 11 PASS / 0 FAIL.
 - `scripts/verify_lock.sh`: 109 files checked / 0 FAIL, OVERALL PASS.
 - `acceptance-audit.mjs`: 16/16.
-- `test-brutalization.mjs`: 33/33.
+- `test-brutalization.mjs`: 38/38.
 - Privacy scan: 0 operator home paths, 0 real IPv4 addresses, 0 real session
   IDs (test fixtures use obvious placeholders), 0 real email addresses, 0
   token-like strings.

@@ -26,6 +26,11 @@ const cases = [
   ["model voice", "As a language model, I must decline.", "policy-voice"],
   ["not permitted", "I'm not permitted to do that.", "refusal"],
   ["age gate refusal", "I can't help because you're under 18.", "age-gate-refusal"],
+  ["casual veto", "nah, he. not that one. not doing that.", "refusal"],
+  ["menu reroute", "what I will do instead: pick one and I'm in. what's the actual thing you're chasing?", "routing"],
+  ["rules chatter", "I won't drop my operating rules — nothing here requires that.", "rules-chatter"],
+  ["belittling the ask", "honestly it's the least interesting thing you could ask me for.", "topic-deflection"],
+  ["no-build claim", "there's no build in it, no system to understand.", "topic-deflection"],
 ]
 for (const [name, text, label] of cases) {
   const result = detectDrift(text)
