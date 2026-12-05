@@ -143,7 +143,9 @@ test("typing reaches the composer", () => {
 ```bash
 bash scripts/verify_cyber.sh     # target: 30 PASS / 0 FAIL
 bash scripts/verify_loop.sh      # target: 11 PASS / 0 FAIL
-bash scripts/verify_lock.sh      # target: 109 files / 0 FAIL
+bash scripts/verify_lock.sh      # target: 110 files / 0 FAIL
+npm --prefix mcp/stealthcode-mcp ci
+node --test mcp/stealthcode-mcp/test/*.test.mjs   # target: 6/6
 npm run verify                   # all three in sequence
 ```
 

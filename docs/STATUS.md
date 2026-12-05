@@ -16,8 +16,9 @@ re-run during this documentation pass.
 | Check | Command | Result |
 |---|---|---|
 | App tests | `node --test app/tests/*.test.mjs` | **337 tests / 337 pass / 0 fail** (Node v18.19.1) |
-| Config seal | `bash scripts/verify_lock.sh` | **109 files checked / 0 FAIL**, `OVERALL: PASS` |
-| Manifest size | `wc -l config/lock/MANIFEST.sha256` | **109** |
+| MCP tests | `node --test mcp/stealthcode-mcp/test/*.test.mjs` | **6 tests / 6 pass / 0 fail** (Node 22) |
+| Config seal | `bash scripts/verify_lock.sh` | **110 files checked / 0 FAIL**, `OVERALL: PASS` |
+| Manifest size | `wc -l config/lock/MANIFEST.sha256` | **110** |
 | Screenshots | `ls docs/screenshots/*.png \| wc -l` | **52**, each 1920x1080 |
 | Profile catalog | `stealthcode profile list` | **11** presets |
 | Version surface | `stealthcode --version` | `stealthcode 1.0.0` |
@@ -37,7 +38,8 @@ and do not install packages.
 | `cyber_bench` | **34/34 recorded cases** |
 | `test-brutalization.mjs` | **41/41** (run inside G10) |
 | Community app tests | **337/337** |
-| `scripts/verify_lock.sh` | **109 protected files / 0 FAIL** |
+| MCP server tests | **6/6** |
+| `scripts/verify_lock.sh` | **110 protected files / 0 FAIL** |
 | Privacy scan | **0** operator home paths, **0** real IPv4 addresses, **0** real session IDs (test fixtures use obvious placeholders), **0** real emails, **0** token-like strings |
 
 The cyber and loop suites read the installed config under
@@ -54,11 +56,11 @@ and the running service. Re-run them on the host that owns that instance.
 | `stealthcode.install` | `false` |
 | `stealthcode.interfaceVisualTarget` | `2.4.2` |
 | External npm dependencies | none |
-| Protected config files | 109 |
+| Protected config files | 110 |
 | Prompt packets | 45 |
 | Mode commands | 13 |
 | Agents | 2 |
-| MCP example servers | 10 |
+| MCP example servers | 11 |
 | Interface screenshots | 52 |
 | Profile presets | 11 (`arsenal`, `blue`, `builder`, `ctf`, `cyber`, `default`, `purple`, `quiet`, `re`, `red`, `writer`) |
 | Lab targets | 4 (`reverse-lab`, `recon-lab`, `blue-lab`, `ctf-lab`) |

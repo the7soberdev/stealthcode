@@ -22,7 +22,7 @@ is yours to resolve; the repo does not fetch it.
 
 ## Sealed config
 
-A distributed copy carries a sha256 manifest over 109 protected files:
+A distributed copy carries a sha256 manifest over 110 protected files:
 
 - 93 files under `config/`.
 - `mcp/mcp.example.json`.
@@ -49,9 +49,9 @@ Observed on 2026-12-04:
 == hash verification ==
 [PASS] all manifest hashes match
 == mode verification (sealed edition) ==
-[PASS] 109 protected files are 0444
+[PASS] 110 protected files are 0444
 ----------------------------------------------------------------
-TOTAL: 109 files checked / 0 FAIL
+TOTAL: 110 files checked / 0 FAIL
 OVERALL: PASS
 ```
 
@@ -145,7 +145,7 @@ provider or an MCP server.
 - State isolation and log location.
 - Loop state file stays within the instance.
 
-`scripts/verify_lock.sh` (109/0):
+`scripts/verify_lock.sh` (110/0):
 
 - Every protected hash matches.
 - Every protected mode is `0444`.

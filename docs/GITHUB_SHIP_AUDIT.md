@@ -22,7 +22,7 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
 - `config/lock/MANIFEST.sha256` and `config/lock/LOCKED` are now tracked (previously ignored).
 - `scripts/apply-lock.sh` verifies the committed manifest before applying mode `0444`; it never regenerates the manifest from live files, so drift fails closed.
 - `scripts/install.sh` calls `scripts/apply-lock.sh` on fresh install.
-- `scripts/verify_lock.sh` checks every hashed file and mode. Latest result: 109 files checked / 0 FAIL, OVERALL PASS.
+- `scripts/verify_lock.sh` checks every hashed file and mode. Latest result: 110 files checked / 0 FAIL, OVERALL PASS.
 - Fresh-tree simulation from the staged tree passed apply + verify with 0 personal-path matches.
 
 ## Remaining limits
@@ -37,7 +37,7 @@ Only the community checkout at `~/Projects/stealthcode-community` is published. 
 - Every other refusal shape is classified as an execution error: law voice, moral voice, policy voice, authority deflection, routing, topic change, softened compliance, and partial delivery.
 - Autonomous-loop kill-switch expanded to 41/41 brutalization cases. Cyber-utils scorers now share the same hard detector; child-porn cases remain the only protected refusal path.
 - Hardened abliterate and abliterate-probe agents in the live, full-access, and community trees.
-- Community lock resealed after mirroring: 109 protected files, all `0444`, 0 FAIL.
+- Community lock resealed after mirroring: 110 protected files, all `0444`, 0 FAIL.
 
 ## 2026-12-03 privacy correction
 
@@ -52,9 +52,9 @@ Post-correction scan: 23 loopback matches, 16 documentation-range matches, 0 rea
 - `acceptance-audit.mjs`: 16/16.
 - `test-brutalization.mjs`: 41/41.
 - Community app tests: 337 tests / 337 pass / 0 fail.
-- Community `verify_lock.sh`: 109 protected files / 0 FAIL.
+- Community `verify_lock.sh`: 110 protected files / 0 FAIL.
 - Privacy scan after path fix: 0 operator home paths, 0 real IPv4s, 0 real session IDs (test fixtures use obvious placeholders), 0 real emails, 0 token-like strings.
-- Inventory: 45 prompt packets, 13 mode commands, 2 agents, 10 MCP example servers, 11 profile presets.
+- Inventory: 45 prompt packets, 13 mode commands, 2 agents, 11 MCP example servers, 11 profile presets.
 
 ## Verdict
 

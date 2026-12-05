@@ -3,12 +3,14 @@
 [![License](https://img.shields.io/badge/license-UNLICENSED-lightgrey)](package.json)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-3c873a)](package.json)
 [![OpenCode](https://img.shields.io/badge/opencode-2.1.2%20pin-2f6feb)](package.json)
-[![Config](https://img.shields.io/badge/config-sealed%20109%20files-6e40c9)](config/lock/MANIFEST.sha256)
+[![Config](https://img.shields.io/badge/config-sealed%20110%20files-6e40c9)](config/lock/MANIFEST.sha256)
 [![Tests](https://img.shields.io/badge/tests-337%2F337-2ea043)](app/tests)
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
 layer, plugins, agents, commands, gate suites, MCP server guides, local labs, and
 a full custom terminal interface. This repository is the **community edition**.
+
+**Enforcement MCP:** see [`docs/MCP_ENFORCEMENT.md`](docs/MCP_ENFORCEMENT.md) for the standalone stdio server.
 
 ## Trust and status
 
@@ -17,9 +19,9 @@ a full custom terminal interface. This repository is the **community edition**.
 | Edition | Community, full custom TUI source included |
 | Core engine | OpenCode **2.1.2** (`a517687`), pinned peer constraint, never installed by this repo |
 | Interface | Visual copy of OpenCode **2.4.2**; look and layout only |
-| Config | Sealed: 109 protected files, sha256 manifest, mode `0444` |
+| Config | Sealed: 110 protected files, sha256 manifest, mode `0444` |
 | Tests | 337/337 last recorded (`node --test app/tests/*.test.mjs`) |
-| Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 109 files / 0 FAIL |
+| Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 110 files / 0 FAIL |
 | Telemetry | None. No analytics, no phone-home, no license check |
 | State | Local only: `~/.stealthcode/{config,data,state,cache}` |
 | Runtime | Node.js >= 22, zero external npm dependencies |

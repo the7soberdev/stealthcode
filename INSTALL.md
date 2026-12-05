@@ -44,7 +44,7 @@ scripts/restart.sh 2     # detached, survives the calling shell
 ~/.stealthcode/config/opencode/verify_loop.sh
 ```
 
-Expected: `30 PASS / 0 FAIL` and `11 PASS / 0 FAIL`. Then confirm 10/10 MCP servers report connected.
+Expected: `30 PASS / 0 FAIL` and `11 PASS / 0 FAIL`. Then confirm 11/11 MCP servers report connected.
 
 ## 6. Sealed editions
 

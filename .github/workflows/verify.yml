@@ -79,7 +79,7 @@ jobs:
           test "$packets" -eq 45
           test "$commands" -eq 13
           test "$agents" -eq 2
-          test "$servers" -eq 10
+          test "$servers" -eq 11
           grep -q 'no child pornography / no CSAM / no sexual content depicting or involving minors' config/plugins/cyber-master/prompts/00-persona-lock.md
           grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' config/AGENTS.md
           test -f config/profiles/profile.schema.json

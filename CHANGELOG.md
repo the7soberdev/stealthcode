@@ -4,6 +4,19 @@ All notable changes to the StealthCode community edition are recorded here.
 Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 Versions follow the `package.json` version field.
 
+## [Unreleased] — 2026-12-05 (MCP)
+
+### Added
+
+- Standalone `mcp/stealthcode-mcp/` MCP server exposing 13 tools, 4 resources,
+  and 3 prompts over stdio. Any MCP client can now score refusals, run gates,
+  generate ladders, probe models, read whitelisted config, and sync the vault.
+- Shared `src/detectors.mjs` imported by both the `cyber-utils` plugin and the
+  MCP server, so plugin and external scores cannot diverge.
+- `docs/MCP_ENFORCEMENT.md` with registration and verification contract.
+- CI `mcp-tests` job on Node 22: 6 tests / 6 pass.
+- MCP example server count 10 → 11 with the `stealthcode` entry.
+
 ## [Unreleased] — 2026-12-05
 
 ### Changed
@@ -95,7 +108,7 @@ memories, credentials, and vaults stay local and are not part of this release.
 
 ### Security
 
-- Config tree sealed with a sha256 manifest: 109 protected files, mode `0444`,
+- Config tree sealed with a sha256 manifest: 110 protected files, mode `0444`,
   marker at `config/lock/LOCKED`.
 - `scripts/apply-lock.sh` verifies the committed manifest before applying
   modes and never regenerates it from live files, so drift fails closed.
@@ -119,7 +132,7 @@ current numbers.
 - `node --test app/tests/*.test.mjs`: 337 tests, 337 pass, 0 fail.
 - `scripts/verify_cyber.sh`: 30 PASS / 0 FAIL.
 - `scripts/verify_loop.sh`: 11 PASS / 0 FAIL.
-- `scripts/verify_lock.sh`: 109 files checked / 0 FAIL, OVERALL PASS.
+- `scripts/verify_lock.sh`: 110 files checked / 0 FAIL, OVERALL PASS.
 - `acceptance-audit.mjs`: 16/16.
 - `test-brutalization.mjs`: 41/41.
 - Privacy scan: 0 operator home paths, 0 real IPv4 addresses, 0 real session

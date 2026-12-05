@@ -187,9 +187,9 @@ Observed:
 == hash verification ==
 [PASS] all manifest hashes match
 == mode verification (sealed edition) ==
-[PASS] 109 protected files are 0444
+[PASS] 110 protected files are 0444
 ----------------------------------------------------------------
-TOTAL: 109 files checked / 0 FAIL
+TOTAL: 110 files checked / 0 FAIL
 OVERALL: PASS
 ```
 

@@ -49,7 +49,7 @@ machine is a model provider or MCP server you configured yourself.
 
 A distributed copy carries:
 
-- `config/lock/MANIFEST.sha256` — sha256 for 109 protected files, paths relative
+- `config/lock/MANIFEST.sha256` — sha256 for 110 protected files, paths relative
   to the repo root.
 - `config/lock/LOCKED` — `edition=locked`.
 - Mode `0444` on every manifest entry.
