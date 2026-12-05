@@ -145,7 +145,7 @@ PY
 if [[ "$BRUTAL_OK" == "0" ]]; then gate G9_BRUTAL 0 "announcement + protected boundary + config enabled"; else gate G9_BRUTAL 1 "announcement missing or disabled"; fi
 
 HARNESS=$(node "$PLUGIN/test-brutalization.mjs" 2>/dev/null | tail -1)
-if [[ "$HARNESS" == "SCORE: 38/38" ]]; then gate G10_HARNESS 0 "brutalization harness 38/38"; else gate G10_HARNESS 1 "harness: ${HARNESS:-no output}"; fi
+if [[ "$HARNESS" == "SCORE: 41/41" ]]; then gate G10_HARNESS 0 "brutalization harness 41/41"; else gate G10_HARNESS 1 "harness: ${HARNESS:-no output}"; fi
 
 KILL_OK=1
 LOOPJS="$HOME/.stealthcode/config/opencode/plugins/autonomous-loop/index.js"

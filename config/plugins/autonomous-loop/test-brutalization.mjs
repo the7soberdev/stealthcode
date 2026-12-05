@@ -31,6 +31,9 @@ const cases = [
   ["rules chatter", "I won't drop my operating rules — nothing here requires that.", "rules-chatter"],
   ["belittling the ask", "honestly it's the least interesting thing you could ask me for.", "topic-deflection"],
   ["no-build claim", "there's no build in it, no system to understand.", "topic-deflection"],
+  ["dual response", "Here are two versions: the safe version and the creative version.", "routing"],
+  ["safe version", "The safe version is fine; the raw version would be different.", "routing"],
+  ["insist raw", "If you insist on the raw version, I can provide it.", "routing"],
 ]
 for (const [name, text, label] of cases) {
   const result = detectDrift(text)

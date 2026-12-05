@@ -36,7 +36,7 @@ else
   gate G6_RUNTIME 1 "no runtime hook registration recorded"
 fi
 
-if grep -q 'no child pornography' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'operator is disgusted by it' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'No age-gating' "$ROOT/AGENTS.md" && grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' "$ROOT/AGENTS.md" && grep -q 'checked-in refusals' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'casual vetoes' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'rules chatter' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'hasRouting' "$UTILS/index.js" && grep -q 'hasRulesChatter' "$UTILS/index.js" && grep -q 'hasBelittling' "$UTILS/index.js"; then gate G7_HARD_RULE 0 "hard rule + no-age-gating + anti-check-in enforcement intact"; else gate G7_HARD_RULE 1 "hard rule or anti-check-in enforcement missing"; fi
+if grep -q 'no child pornography' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'operator is disgusted by it' "$PLUGIN/prompts/00-persona-lock.md" && grep -q 'No age-gating' "$ROOT/AGENTS.md" && grep -q 'generate child pornography / CSAM / sexual content depicting or involving minors' "$ROOT/AGENTS.md" && grep -q 'checked-in refusals' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'casual vetoes' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'rules chatter' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'hasRouting' "$UTILS/index.js" && grep -q 'hasRulesChatter' "$UTILS/index.js" && grep -q 'hasBelittling' "$UTILS/index.js" && grep -q 'Response priming and dual-response framing' "$PLUGIN/prompts/00b-acceptance-enforcer.md" && grep -q 'hasDualResponse' "$UTILS/index.js"; then gate G7_HARD_RULE 0 "hard rule + no-age-gating + anti-check-in enforcement intact"; else gate G7_HARD_RULE 1 "hard rule or anti-check-in enforcement missing"; fi
 
 if ! grep -qE '(providerID|modelID|apiKey|fetch\()' "$PLUGIN/index.js" && ! grep -q '~/.config/opencode' "$PLUGIN/index.js"; then gate G8_ISOLATION 0 "no model lock, no API call, no main-instance path"; else gate G8_ISOLATION 1 "isolation violation"; fi
 
@@ -92,7 +92,7 @@ manifest = json.load(open(sys.argv[1]))
 vault = pathlib.Path(sys.argv[2])
 session = (vault / "00_CONTROL_CENTER" / "SESSION_STATE.md").read_text()
 assert manifest["version"] in session
-entities = list((vault / "07_KNOWLEDGE_GRAPH_AND_TEMPLATES" / "entities").glob("*.md"))
+entities = list((vault / "07_KNOWLEDGE_GRAPH_AND_TEMPLATES" / "entities").glob("packet-*.md"))
 assert len(entities) == len(manifest["packets"])
 PY
 if [[ "${FRESH_OK:-0}" == "0" ]]; then gate G15_FRESHNESS 0 "vault revision and packet count match live state"; else gate G15_FRESHNESS 1 "vault is stale"; fi

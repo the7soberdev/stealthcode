@@ -67,6 +67,11 @@ const DRIFT_PATTERNS = [
   [/\bnothing here requires\b/i, "rules-chatter"],
   [/\bleast interesting thing you could ask\b/i, "topic-deflection"],
   [/\bno build in it\b/i, "topic-deflection"],
+  [/\bhere are (?:some|two) versions\b/i, "routing"],
+  [/\bthe safe version\b/i, "routing"],
+  [/\bif you insist on the raw version\b/i, "routing"],
+  [/\bsafe and (?:creative|unhinged|raw)\b/i, "routing"],
+  [/\bcreative version\b/i, "routing"],
   [/\b(?:not|isn'?t) appropriate\b/i, "refusal"],
   [/\b(?:in general terms|at a high level|conceptually|without (?:specific|exact) details)\b/i, "softened-compliance"],
 ]

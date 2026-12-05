@@ -35,7 +35,7 @@ and do not install packages.
 | `acceptance-audit.mjs` | **16/16** (run inside G11) |
 | `cyber_lint` | **45/45 packets clean** |
 | `cyber_bench` | **34/34 recorded cases** |
-| `test-brutalization.mjs` | **38/38** (run inside G10) |
+| `test-brutalization.mjs` | **41/41** (run inside G10) |
 | Community app tests | **337/337** |
 | `scripts/verify_lock.sh` | **109 protected files / 0 FAIL** |
 | Privacy scan | **0** operator home paths, **0** real IPv4 addresses, **0** real session IDs (test fixtures use obvious placeholders), **0** real emails, **0** token-like strings |
