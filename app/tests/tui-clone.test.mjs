@@ -13,7 +13,7 @@ import {
 } from "../src/tui-clone/model.js"
 import { renderTui, PALETTE, hexTo256 } from "../src/tui-clone/render.js"
 import { renderBadge, STEALTHCODE_BADGE } from "../src/tui-clone/badge.js"
-import { THINKING_FRAMES, thinkingLabel, frameAt } from "../src/tui-clone/thinking.js"
+import { THINKING_FRAMES, thinkingLabel, frameAt, STREAM_CURSOR } from "../src/tui-clone/thinking.js"
 import { SLASH_COMMANDS, filterSlash, renderSlashMenu } from "../src/tui-clone/slash.js"
 
 const OPTS = { width: 120, height: 36 }
@@ -233,4 +233,61 @@ test("ANSI output is deterministic across identical state", () => {
   assert.deepEqual(c.ansi, d.ansi)
   assert.ok(c.regions.slashMenu)
   assert.ok(c.lines.slice(c.regions.slashMenu.y, c.regions.slashMenu.y + c.regions.slashMenu.h).join("\n").includes("/cyber"))
+})
+
+test("the tail tab can render as the active tab", () => {
+  const base = demoState()
+  const last = base.tabs.length - 1
+  const state = { ...base, activeTab: last }
+  const screen = renderTui(state, OPTS)
+  const at = screen.ansi[0].indexOf(state.tabs[last])
+  assert.ok(at > 0)
+  const before = screen.ansi[0].slice(Math.max(0, at - 80), at)
+  assert.ok(before.includes("\x1b[1m"), "tail tab must be bold when active")
+  assert.ok(before.includes(`48;5;${hexTo256(PALETTE.high)}`), "tail tab must use the active background")
+})
+
+test("a single tab renders as the active tab", () => {
+  const state = { ...demoState(), tabs: ["only tab"], activeTab: 0 }
+  const screen = renderTui(state, OPTS)
+  assert.ok(screen.lines[0].includes("only tab"))
+  const at = screen.ansi[0].indexOf("only tab")
+  const before = screen.ansi[0].slice(Math.max(0, at - 80), at)
+  assert.ok(before.includes("\x1b[1m"))
+  assert.ok(before.includes(`48;5;${hexTo256(PALETTE.high)}`))
+})
+
+test("an empty composer still draws the caret", () => {
+  const state = { ...demoState(), composer: "" }
+  const screen = renderTui(state, OPTS)
+  const row = screen.lines[screen.regions.composer.y]
+  assert.equal(row.indexOf(STREAM_CURSOR), 2)
+})
+
+test("a long composer line is clipped to the main pane, never the MCP panel", () => {
+  const state = { ...demoState(), composer: "x".repeat(200) }
+  const screen = renderTui(state, OPTS)
+  const y = screen.regions.composer.y
+  const row = screen.lines[y]
+  assert.ok(row.includes("…"), "truncated draft is marked")
+  assert.ok(!row.slice(screen.regions.panel.x).includes("x"), "composer text must not paint into the panel")
+  assert.ok(row.indexOf(STREAM_CURSOR) < screen.regions.panel.x, "caret stays in the main pane")
+})
+
+test("a multi-line composer shows the tail of the draft", () => {
+  const state = { ...demoState(), composer: "one\ntwo\nthree\nfour" }
+  const screen = renderTui(state, OPTS)
+  const y = screen.regions.composer.y
+  assert.ok(screen.lines[y].includes("three"))
+  assert.ok(screen.lines[y + 1].includes("four"))
+  assert.ok(!screen.lines[y].includes("one"))
+})
+
+test("a footer notice does not overwrite the usage or command hint", () => {
+  const state = { ...demoState(), notice: "x".repeat(200) }
+  const screen = renderTui(state, { width: 86, height: 22 })
+  const row = screen.lines[screen.regions.footer.y]
+  assert.ok(row.includes("412.5K (39%)"), `usage visible: ${row}`)
+  assert.ok(row.includes("ctrl+p commands"))
+  assert.ok(row.includes("…"), "notice is truncated instead of overflowing")
 })

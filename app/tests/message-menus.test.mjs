@@ -5,6 +5,7 @@ process.env.STEALTHCODE_TEST = "1"
 const {
   resetInputForTests, feedInput, inputSnapshot, renderFrameForTests,
   injectThinkingForTests, injectShellRunnerForTests, transportCalls,
+  injectEngineMessagesForTests,
 } = await import("../bin/interface.mjs")
 
 test("submitting while busy queues prompt, renders [QUEUED #1], and clicking opens steer/edit/delete menu", () => {
@@ -61,8 +62,11 @@ test("clicking a user message opens menu with Revert, Edit & Steer, Queue, Delet
   assert.match(snap.notice, /deleted message/)
 })
 
-test("clicking a user message Revert truncates and posts /revert", () => {
+test("clicking a user message Revert truncates and stages an engine revert", () => {
   resetInputForTests({ session: "ses_rev_menu" })
+  injectEngineMessagesForTests([
+    { id: "msg_engine_2", role: "user", content: [{ type: "text", text: "second" }] },
+  ])
   feedInput("first\r")
   feedInput("second\r")
   const frame = renderFrameForTests({ width: 100, height: 24 })
@@ -72,7 +76,9 @@ test("clicking a user message Revert truncates and posts /revert", () => {
   const snap = inputSnapshot()
   assert.equal(snap.messages.length, 1)
   assert.equal(snap.messages[0].text, "first")
-  assert.ok(transportCalls.some((c) => c.route === "/api/session/ses_rev_menu/revert"))
+  assert.ok(transportCalls.some((c) => c.route === "/api/session/ses_rev_menu/revert/stage"
+    && c.body?.messageID === "msg_engine_2"))
+  assert.ok(transportCalls.some((c) => c.route === "/api/session/ses_rev_menu/revert/commit"))
 })
 
 test("clicking an AI/tool block opens Copy answer, Reload answer, Toggle menu", () => {

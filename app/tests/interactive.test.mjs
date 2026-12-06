@@ -14,6 +14,8 @@ const {
   backdropImageWanted, backdropInfo,
   resetInputForTests, inputSnapshot, feedInput, transportCalls,
   renderFrameForTests, injectModelsForTests, expireCopyNotice, COPY_NOTICE_MS,
+  injectQuestionForTests, detachSessionRuntimeForTests, quitRequestsForTests,
+  injectTabsForTests, closeTabForTests, injectThinkingForTests,
 } = await import("../bin/interface.mjs")
 
 import {
@@ -1677,6 +1679,17 @@ test("tab strip raises the active tile in purple bold and dims inactive tabs", (
   assert.equal(inactiveCell.bold, false)
 })
 
+test("closing a background tab keeps the active session runtime alive", () => {
+  resetInputForTests()
+  injectTabsForTests([{ id: "ses_a", name: "alpha" }, { id: "ses_b", name: "beta" }])
+  injectThinkingForTests(true)
+  let snap = closeTabForTests(1)
+  assert.equal(snap.activeTab, 0, "active tab index stays on the surviving session")
+  assert.equal(snap.thinkingActive, true, "background close must not drop the live turn")
+  snap = closeTabForTests(0)
+  assert.equal(snap.thinkingActive, false, "closing the active tab detaches its runtime")
+})
+
 // --- context meter (interface helpers) ------------------------------------
 
 test("compactToken emits K/M and an em dash for unavailable counts", () => {
@@ -1835,6 +1848,90 @@ test("composer wraps a 200-character draft, follows the caret and shows overflow
       assert.equal(grid.get(x, y)?.ch, " ", `spill at ${x},${y}`)
     }
   }
+})
+
+test("composer caret after an exactly full row starts a new line, not on the last glyph", () => {
+  const region = { x: 0, y: 0, w: 58, h: 3 }
+  const room = region.w - 2
+  const grid = new Grid(58, 3)
+  const composer = new Composer()
+  const state = initialState({ composer: "x".repeat(room), cursor: room })
+  composer.render(grid, region, state)
+  assert.deepEqual(composer.wrapRows.map((row) => row.text), ["x".repeat(room), ""])
+  assert.equal(composer.cursorRow, 1)
+  assert.equal(composer.cursorCol, 0)
+  assert.equal(grid.get(1 + room - 1, 0)?.ch, "x", "last glyph is not overwritten")
+  assert.equal(grid.get(1, 1)?.ch, "▮", "caret paints at the start of the new row")
+})
+
+test("composer caret stays at the end of a hard line before its newline", () => {
+  const rows = wrapComposerText("abc\ndef", 40)
+  assert.deepEqual(composerCaretCell(rows, 3), { row: 0, col: 3 })
+  assert.deepEqual(composerCaretCell(rows, 4), { row: 1, col: 0 })
+  // A full row followed by a newline must not gain a phantom blank row.
+  const mid = wrapComposerText("abcdef\nghi", 6)
+  assert.deepEqual(mid.map((row) => row.text), ["abcdef", "ghi"])
+  assert.deepEqual(composerCaretCell(mid, 7), { row: 1, col: 0 })
+})
+
+test("home/end scroll the transcript when it owns focus", () => {
+  resetInputForTests()
+  for (let i = 0; i < 40; i += 1) feedInput(`filler line ${i}\r`)
+  const frame = renderFrameForTests({ width: 86, height: 22 })
+  const y = frame.lines.findIndex((line) => line.includes("filler line 39"))
+  assert.ok(y > 0, "last message rendered")
+  feedInput(`\x1b[<0;${frame.regions.transcript.x + 3};${y + 1}M`)
+  feedInput("\x1b") // close the message menu, keep transcript focus
+  assert.equal(inputSnapshot().focus, "transcript")
+  feedInput("\x1b[H")
+  assert.ok(inputSnapshot().scroll > 0, "home jumps to the oldest row")
+  feedInput("\x1b[F")
+  assert.equal(inputSnapshot().scroll, 0, "end returns to the tail")
+})
+
+test("typing returns focus to the composer from transcript focus", () => {
+  resetInputForTests()
+  feedInput("pick me\r")
+  const frame = renderFrameForTests({ width: 86, height: 22 })
+  const y = frame.lines.findIndex((line) => line.includes("pick me"))
+  assert.ok(y > 0)
+  feedInput(`\x1b[<0;${frame.regions.transcript.x + 3};${y + 1}M`)
+  feedInput("\x1b")
+  assert.equal(inputSnapshot().focus, "transcript")
+  feedInput("x")
+  const snap = inputSnapshot()
+  assert.equal(snap.focus, "composer")
+  assert.equal(snap.composer, "x")
+})
+
+test("up/down move inside a multiline draft instead of leaving the composer", () => {
+  resetInputForTests()
+  feedInput("\x1b[200~abc\ndef\x1b[201~")
+  assert.equal(inputSnapshot().composer, "abc\ndef")
+  assert.equal(inputSnapshot().cursor, 7)
+  feedInput("\x1b[A")
+  let snap = inputSnapshot()
+  assert.equal(snap.focus, "composer")
+  assert.equal(snap.cursor, 3, "up lands at the end of the first wrapped line")
+  feedInput("\x1b[B")
+  snap = inputSnapshot()
+  assert.equal(snap.focus, "composer")
+  assert.equal(snap.cursor, 7, "down returns to the second line end")
+})
+
+test("clicking the composer places the caret on the clicked draft offset", () => {
+  resetInputForTests()
+  feedInput("hello world")
+  const frame = renderFrameForTests({ width: 86, height: 22 })
+  const c = frame.regions.composer
+  feedInput(`\x1b[<0;${c.x + 7};${c.y + 1}M`)
+  let snap = inputSnapshot()
+  assert.equal(snap.focus, "composer")
+  assert.equal(snap.cursor, 5)
+  // The hint strip is not a text row.
+  feedInput(`\x1b[<0;${c.x + 3};${c.y + c.h}M`)
+  snap = inputSnapshot()
+  assert.equal(snap.cursor, 5)
 })
 
 test("composer editing keys operate on wrapped rows and newline drafts", () => {
@@ -2639,4 +2736,40 @@ test("copying a selected message shows the top notice and auto-clears", () => {
   assert.equal(after.notice, "")
   const cleared = renderFrameForTests({ width: 86, height: 22 })
   assert.ok(!cleared.lines[cleared.regions.transcript.y].includes(NOTICE_TEXT))
+})
+
+test("detaching a session restores the question-prompt shape", () => {
+  resetInputForTests()
+  injectQuestionForTests({
+    id: "q-detach",
+    header: "Choose",
+    question: "Pick one",
+    options: ["a", "b"],
+    multiple: false,
+    custom: false,
+  })
+  assert.equal(inputSnapshot().questionPrompt.id, "q-detach")
+  const snap = detachSessionRuntimeForTests()
+  assert.equal(snap.questionPrompt.open, false)
+  assert.ok(Array.isArray(snap.questionPrompt.checked), "checked must stay an array")
+  assert.equal(snap.questionPrompt.checked.length, 0)
+  assert.equal(snap.questionPrompt.id, "")
+  assert.equal(snap.questionPrompt.customText, "")
+})
+
+test("ctrl+c with an empty composer needs a second press to quit", () => {
+  resetInputForTests()
+  let snap = feedInput("\x03")
+  assert.equal(snap.notice, "press ctrl+c again to quit")
+  assert.equal(quitRequestsForTests(), 0)
+  snap = feedInput("\x03")
+  assert.equal(quitRequestsForTests(), 1)
+})
+
+test("ctrl+tab escape sequences are consumed, never typed", () => {
+  resetInputForTests()
+  let snap = feedInput("\x1b[27;5;9~")
+  assert.equal(snap.composer, "")
+  snap = feedInput("\x1b[9;5u")
+  assert.equal(snap.composer, "")
 })

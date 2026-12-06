@@ -118,6 +118,16 @@ function buildSplitRows(file) {
   return rows
 }
 
+/** Row offsets of hunk headers for the current view mode, in display order. */
+export function hunkOffsets(file, mode = "unified") {
+  const rows = mode === "split" ? buildSplitRows(file) : buildUnifiedRows(file)
+  const offsets = []
+  for (let i = 0; i < rows.length; i += 1) {
+    if (rows[i].kind === "hunk") offsets.push(i)
+  }
+  return offsets
+}
+
 /** Paint the Diff Viewer inside `region`. Returns `{ rect, totalRows }`. */
 export function drawDiffViewer(grid, region, diffState, themeState) {
   if (!diffState?.open) return null

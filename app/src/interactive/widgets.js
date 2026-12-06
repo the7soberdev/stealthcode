@@ -895,7 +895,8 @@ export function wrapComposerText(text, width) {
   const rows = []
   const lines = String(text ?? "").split("\n")
   let base = 0
-  for (const line of lines) {
+  for (let li = 0; li < lines.length; li += 1) {
+    const line = lines[li]
     if (!line.length) {
       rows.push({ start: base, end: base, text: "" })
     } else {
@@ -910,6 +911,15 @@ export function wrapComposerText(text, width) {
         rows.push({ start: base + start, end: base + end, text: line.slice(start, end) })
         start = end
       }
+      // When the whole draft ends on a full wrapped row, add one empty row so
+      // the caret after the last character starts a new row instead of
+      // painting over that character. A following line already supplies that
+      // row, so this must not apply mid-draft.
+      const lastRow = rows[rows.length - 1]
+      if (li === lines.length - 1 && lastRow
+          && lastRow.text.length === max && lastRow.end === base + line.length) {
+        rows.push({ start: base + line.length, end: base + line.length, text: "" })
+      }
     }
     base += line.length + 1 // the consumed newline
   }
@@ -922,8 +932,13 @@ export function composerCaretCell(rows, offset) {
   const last = rows.length - 1
   for (let i = 0; i < rows.length; i += 1) {
     const row = rows[i]
-    if (at >= row.start && (at < row.end || (i === last && at <= row.end))) {
-      return { row: i, col: at - row.start }
+    if (at < row.start) continue
+    if (at < row.end) return { row: i, col: at - row.start }
+    if (at === row.end) {
+      const next = rows[i + 1]
+      // End of a soft-wrapped row is the start of the next row; end of a
+      // hard line (next row starts after the newline) stays on this row.
+      if (!next || next.start > row.end) return { row: i, col: at - row.start }
     }
   }
   return { row: Math.max(0, last), col: last >= 0 ? rows[last].text.length : 0 }

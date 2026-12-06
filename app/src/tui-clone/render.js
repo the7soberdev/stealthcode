@@ -282,10 +282,11 @@ function buildTranscriptRows(state, width) {
 function drawTabs(grid, state, width) {
   const tabs = state.tabs.length ? state.tabs : ["Stealthcode configuration"];
   fill(grid, 0, 0, width, 1, { bg: PALETTE.bg });
+  const last = tabs.length - 1;
   let x = 0;
-  for (let i = 0; i < tabs.length - 1; i += 1) {
+  for (let i = 0; i < last; i += 1) {
     const active = i === state.activeTab;
-    const remaining = i === tabs.length - 2 ? Math.max(0, width - x - tabs[tabs.length - 1].length - 6) : width - x;
+    const remaining = i === last - 1 ? Math.max(0, width - x - tabs[last].length - 6) : width - x;
     let label = String(tabs[i]);
     if (label.length > remaining && remaining > 4) label = `${label.slice(0, remaining - 3)}...`;
     if (label.length > remaining) break;
@@ -295,10 +296,14 @@ function drawTabs(grid, state, width) {
     x += seg.length + 1;
     put(grid, x - 1, 0, " ", { bg: PALETTE.bg });
   }
-  const rightLabel = ` ${tabs[tabs.length - 1]} `;
+  // The tail tab is right-aligned, but it is still a real tab: when it is the
+  // active one it must carry the same raised background and bold label.
+  const active = last === state.activeTab;
+  const rightLabel = ` ${tabs[last]} `;
   const rx = Math.max(x, width - rightLabel.length - 2);
-  fill(grid, rx, 0, Math.min(rightLabel.length, width - rx), 1, { bg: PALETTE.bg });
-  text(grid, rx, 0, rightLabel, { fg: PALETTE.muted });
+  const rightWidth = Math.min(rightLabel.length, width - rx);
+  fill(grid, rx, 0, rightWidth, 1, { bg: active ? PALETTE.high : PALETTE.bg });
+  text(grid, rx, 0, rightLabel, { fg: active ? PALETTE.text : PALETTE.muted, bold: active });
   put(grid, width - 1, 0, "+", { fg: PALETTE.accent });
 }
 
@@ -331,6 +336,17 @@ function drawPanel(grid, state, x0, width, y0, y1) {
   });
 }
 
+/**
+ * Clip one composer line so it never paints into the MCP panel. Leaves the
+ * final cell free for the caret; an ellipsis marks a truncated draft.
+ */
+function composerLine(value, width) {
+  const max = Math.max(1, width - 3);
+  const raw = String(value ?? "");
+  if (raw.length <= max) return raw;
+  return `${raw.slice(0, max - 1)}…`;
+}
+
 function drawComposer(grid, state, x0, width, top, mainWidth) {
   const rows = 3;
   fill(grid, x0, top, width, rows, { bg: PALETTE.raised });
@@ -338,15 +354,17 @@ function drawComposer(grid, state, x0, width, top, mainWidth) {
     put(grid, x0, y, "│", { fg: PALETTE.accent, bg: PALETTE.raised });
   }
   const input = String(state.composer ?? "").split("\n");
-  const first = input[0] ?? "";
-  const second = input.length > 1 ? input[1] : "";
+  // The draft grows downward, so show its tail rather than its first lines.
+  const shown = input.slice(-2);
+  const first = composerLine(shown[0] ?? "", width);
+  const second = shown.length > 1 ? composerLine(shown[1], width) : "";
   text(grid, x0 + 2, top, first, { fg: PALETTE.text, bg: PALETTE.raised });
   text(grid, x0 + 2, top + 1, second, { fg: PALETTE.text, bg: PALETTE.raised });
-  if (second || (input.length === 1 && first)) {
-    const cy = second ? top + 1 : top;
-    const line = second || first;
-    put(grid, x0 + 2 + line.length, cy, STREAM_CURSOR, { fg: PALETTE.accent, bg: PALETTE.raised });
-  }
+  // The caret is drawn even when the draft is empty so the input never looks
+  // unfocused.
+  const cy = second ? top + 1 : top;
+  const line = second || first;
+  put(grid, x0 + 2 + line.length, cy, STREAM_CURSOR, { fg: PALETTE.accent, bg: PALETTE.raised });
   drawAgentMeta(grid, x0 + 2, top + 2, null, state, mainWidth);
   const label = thinkingLabel(state);
   if (label) {
@@ -355,15 +373,18 @@ function drawComposer(grid, state, x0, width, top, mainWidth) {
 }
 
 function drawFooter(grid, state, y, mainWidth) {
-  text(grid, 1, y, "~/Projects/stealthcode", { fg: PALETTE.muted });
   const commands = "ctrl+p commands";
-  text(grid, mainWidth - commands.length - 2, y, commands, { fg: PALETTE.text });
+  const commandsX = Math.max(1, mainWidth - commands.length - 2);
+  text(grid, commandsX, y, commands, { fg: PALETTE.text });
   const usage = `${compactTokens(state.context.tokens)} (${state.context.percent}%)`;
-  const usageX = mainWidth - commands.length - 4 - usage.length;
+  const usageX = Math.max(1, commandsX - usage.length - 3);
   text(grid, usageX, y, usage, { fg: PALETTE.muted });
-  if (state.notice) {
-    const noticeRoom = Math.max(8, usageX - 27);
-    text(grid, 26, y, String(state.notice).slice(0, noticeRoom), { fg: PALETTE.warning });
+  // The notice borrows the left slot instead of overwriting the usage count.
+  const left = state.notice ? String(state.notice) : "~/Projects/stealthcode";
+  const room = Math.max(0, usageX - 3);
+  if (room > 0) {
+    text(grid, 1, y, left.length > room ? `${left.slice(0, Math.max(0, room - 1))}…` : left,
+      { fg: state.notice ? PALETTE.warning : PALETTE.muted });
   }
 }
 

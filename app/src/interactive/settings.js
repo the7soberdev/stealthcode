@@ -38,6 +38,7 @@ export const KEY_REFERENCE = Object.freeze([
 export function settingsRows(state, section = "General", extra = {}) {
   const theme = state.theme || "stealthcode"
   const status = state.status || {}
+  const session = String(extra.sessionID ?? state.sessionID ?? "").trim()
   if (section === "General") {
     return [
       { kind: "info", label: `engine   OpenCode 2.1.2 core · pinned` },
@@ -45,7 +46,7 @@ export function settingsRows(state, section = "General", extra = {}) {
       { kind: "info", label: `model    ${state.model || "unknown"}` },
       { kind: "info", label: `agent    ${state.agent || "unknown"}` },
       { kind: "info", label: `mode     ${state.permissionMode || "ask"} · /mode to change` },
-      { kind: "info", label: `session  ${(state.sessionID || "").slice(0, 24) || "none"}` },
+      { kind: "info", label: `session  ${session.slice(0, 24) || "none"}` },
       { kind: "info", label: `storage  in-memory only · nothing written` },
       { kind: "info", label: `restart  no automatic restart · staged only` },
     ]

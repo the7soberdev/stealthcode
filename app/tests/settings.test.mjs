@@ -22,6 +22,13 @@ test("settings rows are pure read-only data with in-memory status actions", () =
   assert.ok(spicy.some((r) => r.label.includes("TURBO")))
 })
 
+test("settings General reports the live session id from extra", () => {
+  const state = initialState()
+  assert.ok(settingsRows(state, "General").some((r) => r.label.includes("session  none")))
+  const live = settingsRows(state, "General", { sessionID: "ses_live_123" })
+  assert.ok(live.some((r) => r.label.includes("ses_live_123")))
+})
+
 test("/settings is local and in palette; Turbo/Limitless keys unaffected", () => {
   assert.ok(LOCAL_SLASH_NAMES.includes("settings"))
   assert.ok(SLASH_COMMANDS.some((c) => c.name === "settings"))

@@ -32,7 +32,7 @@ import {
   atMentionQuery, collectWorkspaceFiles, filterAtMentions, applyAtMention,
 } from "../src/interactive/composer-modes.js"
 import {
-  parseUnifiedDiff, createDiffState, closedDiffState, drawDiffViewer,
+  parseUnifiedDiff, createDiffState, closedDiffState, drawDiffViewer, hunkOffsets,
 } from "../src/interactive/diff-viewer.js"
 import { normalizeParts, partKey } from "../src/interactive/parts.js"
 import { Grid } from "../src/interactive/grid.js"
@@ -181,8 +181,11 @@ let findBar = { open: false, query: "", matches: [], index: 0 }
 let undoneStack = []
 let diffViewer = closedDiffState()
 let injectedDiff = null
+let injectedEngineMessages = null
 const DOUBLE_ESC_MS = 450
 let lastEscAt = 0
+let lastCtrlCAt = 0
+let quitRequests = 0
 let promptHistory = []
 let historyIndex = -1
 let historyDraft = ""
@@ -286,6 +289,10 @@ export function resetInputForTests({ session = "ses_test_input", models, model, 
   sessionPicker = { open: false, selected: 0, query: "", renameMode: false, renameText: "" }
   mcpModal = { open: false, selected: 0, query: "", add: false, addStep: 0, addName: "", addType: "local", addValue: "" }
   helpModal = { open: false, selected: 0, query: "" }
+  settingsOpen = false
+  settingsSection = 0
+  settingsSelected = 0
+  settingsQuery = ""
   pinnedSessions = new Set()
   sessions = []
   mentionMenu = { open: false, selected: 0, dismissed: false, files: [] }
@@ -299,7 +306,10 @@ export function resetInputForTests({ session = "ses_test_input", models, model, 
   undoneStack = []
   diffViewer = closedDiffState()
   injectedDiff = null
+  injectedEngineMessages = null
   lastEscAt = 0
+  lastCtrlCAt = 0
+  quitRequests = 0
   promptHistory = []
   historyIndex = -1
   historyDraft = ""
@@ -385,6 +395,11 @@ export function injectDiffForTests(rawOrFiles) {
   injectedDiff = typeof rawOrFiles === "string"
     ? parseUnifiedDiff(rawOrFiles)
     : Array.isArray(rawOrFiles) ? rawOrFiles : []
+}
+
+/** Inject a fake GET /api/session/{id}/message payload for revert tests. */
+export function injectEngineMessagesForTests(messages) {
+  injectedEngineMessages = Array.isArray(messages) ? messages : null
 }
 
 /** Toggle thinking state for tests (e.g. double-Esc interrupt). */
@@ -476,7 +491,6 @@ export function inputSnapshot() {
       files: diffViewer.files.length,
     },
     thinkingActive: Boolean(state.thinking?.active),
-    scroll: state.scroll,
     messageMenu: {
       open: messageMenu.open,
       kind: messageMenu.kind,
@@ -1323,12 +1337,23 @@ function switchTab(index) {
   state = setNotice(state, effortNotice || (sessionID ? `engine session ${sessionID.slice(0, 18)}` : "no session"))
 }
 
+/** Cycle session tabs from the input layer (ctrl+tab / ctrl+shift+tab). */
+function cycleSessionTab(step = 1) {
+  state = widgets.tabBar.handleKey(step < 0 ? "ctrl+p" : "ctrl+n", state)
+  switchTab(state.activeTab)
+  frame()
+}
+
 /** Close a session tab only. The engine session stays resumable by ID. */
 function closeTab(index) {
   const tabs = Array.isArray(state.tabs) ? state.tabs : []
   if (!tabs.length || index < 0 || index >= tabs.length) return
   const removed = tabs[index]
-  detachSessionRuntime()
+  const closingActive = index === state.activeTab
+  // A background tab shares the active session's runtime. Tearing it down
+  // would drop live parts, queued prompts and open prompts for a session the
+  // operator did not close.
+  if (closingActive) detachSessionRuntime()
   const nextTabs = tabs.filter((_, i) => i !== index)
   const nextIDs = sessionIDs.filter((_, i) => i !== index)
   sessions = sessions.filter((entry) => entry?.id !== removed?.id)
@@ -1349,6 +1374,10 @@ function closeTab(index) {
     return
   }
   state = selectTab(state, next)
+  if (!closingActive) {
+    notify(`closed ${removed?.name || "session"} — session kept`, "info")
+    return
+  }
   sessionID = sessionIDs[next] || ""
   const session = sessions.find((entry) => entry.id === sessionID)
   if (session) {
@@ -1446,8 +1475,33 @@ function detachSessionRuntime() {
   state = setBlocks(state, sessionID, [])
   knownAssistants = 0
   permissionPrompt = createPermissionState()
-  questionPrompt = createPermissionState()
+  questionPrompt = createQuestionState()
   turboModal.open = false
+}
+
+/** Exercise the session-detach path without an engine session. */
+export function detachSessionRuntimeForTests() {
+  detachSessionRuntime()
+  return inputSnapshot()
+}
+
+/** Seed session tabs without touching the engine (tab close/nav tests). */
+export function injectTabsForTests(list = []) {
+  const clean = (Array.isArray(list) ? list : []).map((entry) => ({ ...entry }))
+  state = setTabs(state, clean)
+  sessionIDs = clean.map((entry) => String(entry?.id || ""))
+  return inputSnapshot()
+}
+
+/** Close one tab through the real handler and expose the resulting state. */
+export function closeTabForTests(index) {
+  closeTab(index)
+  return inputSnapshot()
+}
+
+/** Number of quit requests observed by the input layer (test-mode safe). */
+export function quitRequestsForTests() {
+  return quitRequests
 }
 
 /** Clear the copy notice after its short lifetime (also callable by tests). */
@@ -2163,16 +2217,10 @@ function drawOverlays(grid, regions) {
       rows.length ? rows : ["  no matches in transcript"], findBar.index)
   } else if (settingsOpen) {
     const section = SETTINGS_SECTIONS[settingsSection] || "General"
-    const rows = settingsRows(state, section, {
-      sidebarHidden,
-      engineLabel: "OpenCode 2.1.2",
-      limitlessState: getLimitlessState(),
-      turboActive: Boolean(turbo.active),
-    }).map((row, i) => `${i === settingsSelected ? "▸" : " "} ${row.label}`)
-    const filtered = settingsQuery ? rows.filter((r) => r.toLowerCase().includes(settingsQuery.toLowerCase())) : rows
+    const rows = currentSettingsRows(section).map((row, i) => `${i === settingsSelected ? "▸" : " "} ${row.label}`)
     overlayRect = drawOverlayPanel(grid, region,
       ` settings [${settingsSection + 1}/${SETTINGS_SECTIONS.length}] ${section} · tab cycle · ↑↓ enter toggle · esc close`,
-      filtered.length ? filtered : ["  no matching rows"], settingsSelected)
+      rows.length ? rows : ["  no matching rows"], settingsSelected)
   } else if (messageMenu.open) {
     const rows = messageMenu.options.map((opt, i) => `${i === messageMenu.selected ? "▸" : " "} ${opt}`)
     const label = messageMenu.kind === "queued"
@@ -2634,6 +2682,18 @@ function handleQuestionChar(ch) {
   }
 }
 
+function currentSettingsRows(section = SETTINGS_SECTIONS[settingsSection] || "General") {
+  const rows = settingsRows(state, section, {
+    sidebarHidden,
+    sessionID,
+    engineLabel: "OpenCode 2.1.2",
+    limitlessState: getLimitlessState(),
+    turboActive: Boolean(turbo.active),
+  })
+  const q = String(settingsQuery ?? "").trim().toLowerCase()
+  return q ? rows.filter((row) => String(row.label).toLowerCase().includes(q)) : rows
+}
+
 /** Arrow/Home/End selection for whichever overlay is open. */
 function handleOverlayNamed(name) {
   if (turboModal.open) {
@@ -2694,7 +2754,7 @@ function handleOverlayNamed(name) {
             : sessionPicker.open ? filteredSessionRows()
               : modePicker.open ? filteredModes(modePicker.query)
                 : mcpModal.open ? (state.mcp || [])
-                : settingsOpen ? settingsRows(state, SETTINGS_SECTIONS[settingsSection] || "General", { sidebarHidden })
+                : settingsOpen ? currentSettingsRows()
                   : messageMenu.open ? messageMenu.options
                     : buildHelpRows(helpModal.query)
   const count = Math.max(0, rows.length - 1)
@@ -3085,10 +3145,11 @@ function applyMessageMenuSelection() {
     if (choice === "Revert to here") {
       state = setMessages(state, msgs.slice(0, index))
       state = setBlocks(state, sessionID, [])
-      if (sessionID) {
-        try { promptTransport("POST", `/api/session/${sessionID}/revert`, undefined) } catch {}
-      }
-      state = setNotice(state, "reverted transcript")
+      const target = engineMessageID(msg) || lastEngineMessageID()
+      const staged = stageRevertAt(target)
+      state = setNotice(state, staged
+        ? "reverted to here"
+        : "reverted transcript locally — engine revert unavailable")
       frame()
       return
     }
@@ -3205,15 +3266,9 @@ function handleSettingsChar(ch) {
   }
   if (ch === "\u007f" || ch === "\b") { settingsQuery = settingsQuery.slice(0, -1); frame(); return }
   const section = SETTINGS_SECTIONS[settingsSection] || "General"
-  const rows = settingsRows(state, section, {
-    sidebarHidden,
-    engineLabel: "OpenCode 2.1.2",
-    limitlessState: getLimitlessState(),
-    turboActive: Boolean(turbo.active),
-  })
+  const rows = currentSettingsRows(section)
   if (ch === "\r" || ch === "\n") {
-    const visible = settingsQuery ? rows.filter((r) => `${r.label}`.toLowerCase().includes(settingsQuery.toLowerCase())) : rows
-    const row = visible[settingsSelected]
+    const row = rows[settingsSelected]
     if (row?.action === "theme") {
       openThemePicker()
       return
@@ -3401,6 +3456,10 @@ function handleNamed(name) {
         }
         break
       }
+      if (state.focus === "composer") {
+        state = widgets.composer.handleKey(name, state)
+        break
+      }
       if (state.focus === "mcp") {
         state = widgets.mcpPanel.handleKey(name, state)
       } else {
@@ -3420,9 +3479,19 @@ function handleNamed(name) {
       }
       break
     case "delete":
+      if (state.focus === "composer") state = widgets.composer.handleKey(name, state)
+      break
     case "home":
     case "end":
-      state = widgets.composer.handleKey(name, state)
+      if (state.focus === "composer") {
+        state = widgets.composer.handleKey(name, state)
+      } else if (state.focus === "mcp") {
+        state = selectMCP(state, name === "home" ? 0 : Math.max(0, (state.mcp || []).length - 1))
+      } else {
+        state = setTranscriptScroll(state,
+          name === "home" ? (widgets.transcript.maxScroll || 0) : 0,
+          widgets.transcript.maxScroll)
+      }
       break
     default:
       return
@@ -3536,6 +3605,18 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
       } else if (helpModal.open) {
         helpModal.selected = overlayStart + row
         handleHelpModalChar("\r")
+      } else if (findBar.open) {
+        const index = overlayStart + row
+        if (findBar.matches[index]) {
+          findBar.index = index
+          jumpToTranscriptMessage(findBar.matches[index].idx)
+        }
+      } else if (settingsOpen) {
+        const index = overlayStart + row
+        if (currentSettingsRows()[index]) {
+          settingsSelected = index
+          handleSettingsChar("\r")
+        }
       } else if (messageMenu.open) {
         messageMenu.selected = overlayStart + row
         applyMessageMenuSelection()
@@ -3575,6 +3656,18 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
       break
     case "composer":
       state = setFocus(state, "composer")
+      // Click inside the draft places the caret on the clicked wrapped row.
+      // The last composer row is the hint strip, never text.
+      if (widgets.composer.rect) {
+        const rowOffset = my - widgets.composer.rect.y
+        if (rowOffset >= 0 && rowOffset < widgets.composer.visibleRows) {
+          const row = widgets.composer.wrapRows[rowOffset + (widgets.composer.scroll || 0)]
+          if (row) {
+            const col = Math.max(0, Math.min(row.text.length, mx - (widgets.composer.rect.x + 1)))
+            state = { ...state, cursor: Math.max(0, Math.min(String(state.composer ?? "").length, row.start + col)) }
+          }
+        }
+      }
       break
     case "transcript":
       state = setFocus(state, "transcript")
@@ -3603,6 +3696,7 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
 }
 
 function quit() {
+  quitRequests += 1
   if (inputTestMode || TEST_MODE) return
   // Never call stopThinking() here: it shifts a queued prompt and POSTs it
   // immediately before process.exit(0).
@@ -3700,18 +3794,52 @@ function compactSession() {
   frame()
 }
 
+/** Last message id known to the engine, or "" when none can be resolved. */
+function lastEngineMessageID() {
+  if (injectedEngineMessages) {
+    const last = injectedEngineMessages[injectedEngineMessages.length - 1]
+    return messageSourceID(last)
+  }
+  if (!sessionID) return ""
+  try {
+    const response = promptTransport("GET", `/api/session/${sessionID}/message`, undefined)
+    const list = Array.isArray(response?.data) ? response.data : []
+    const last = list[list.length - 1]
+    return messageSourceID(last)
+  } catch {
+    return ""
+  }
+}
+
+/** Stage and commit an engine revert boundary at one message. */
+function stageRevertAt(messageID) {
+  if (!sessionID || !messageID) return false
+  try {
+    promptTransport("POST", `/api/session/${sessionID}/revert/stage`, { messageID })
+    promptTransport("POST", `/api/session/${sessionID}/revert/commit`, undefined)
+    return true
+  } catch {
+    return false
+  }
+}
+
+/** Engine id for a transcript entry; local-only ids cannot be staged. */
+function engineMessageID(entry) {
+  const source = String(entry?.sourceID ?? entry?.id ?? "")
+  return source && !source.startsWith("local:") ? source : ""
+}
+
 function undoTurn() {
   const msgs = [...(state.messages || [])]
   if (!msgs.length) { state = setNotice(state, "nothing to undo"); frame(); return }
   const removed = msgs.pop()
   undoneStack.push(removed)
   state = setMessages(state, msgs)
-  let notice = "undid last message"
-  if (sessionID) {
-    try { promptTransport("POST", `/api/session/${sessionID}/revert`, undefined) }
-    catch (error) { notice = `undo failed: ${String(error?.message || "unknown").slice(0, 80)}` }
-  }
-  state = setNotice(state, notice)
+  const target = engineMessageID(removed) || lastEngineMessageID()
+  const staged = stageRevertAt(target)
+  state = setNotice(state, staged
+    ? "undid last message"
+    : "undid last message locally — engine revert unavailable")
   frame()
 }
 
@@ -3719,10 +3847,9 @@ function redoTurn() {
   const restored = undoneStack.pop()
   if (!restored) { state = setNotice(state, "nothing to redo"); frame(); return }
   state = appendMessage(state, restored)
-  if (sessionID) {
-    try { promptTransport("POST", `/api/session/${sessionID}/unrevert`, undefined) } catch {}
-  }
-  state = setNotice(state, "redid message")
+  // The pinned engine has no unrevert route; redo restores the local transcript
+  // only, and the next prompt re-syncs the session from the engine.
+  state = setNotice(state, "redid message (local)")
   frame()
 }
 
@@ -3877,12 +4004,18 @@ function handleDiffViewerChar(ch) {
         diffViewer.scroll = 0
       }
       break
-    case "]":
-      diffViewer.scroll += 8
+    case "]": {
+      const offsets = hunkOffsets(currentFile, diffViewer.mode)
+      const next = offsets.find((offset) => offset > diffViewer.scroll)
+      if (next !== undefined) diffViewer.scroll = next
       break
-    case "[":
-      diffViewer.scroll = Math.max(0, diffViewer.scroll - 8)
+    }
+    case "[": {
+      const offsets = hunkOffsets(currentFile, diffViewer.mode)
+      const prev = offsets.filter((offset) => offset < diffViewer.scroll).pop()
+      diffViewer.scroll = prev !== undefined ? prev : 0
       break
+    }
     case "m":
       if (currentFile) {
         if (diffViewer.reviewed.has(currentFile.file)) diffViewer.reviewed.delete(currentFile.file)
@@ -3893,6 +4026,21 @@ function handleDiffViewerChar(ch) {
       return
   }
   frame()
+}
+
+/** Move the transcript viewport so a message's first row is visible near the top. */
+function jumpToTranscriptMessage(index) {
+  const message = (state.messages || [])[index]
+  if (!message) return false
+  const rows = widgets.transcript?.rows || []
+  if (!rows.length) return false
+  const selectId = message.role === "user" ? `user:${index}` : `assistant:${index}`
+  const rowIndex = rows.findIndex((row) => row.selectId === selectId)
+  if (rowIndex < 0) return false
+  const max = widgets.transcript.maxScroll || 0
+  const top = Math.max(0, Math.min(max, rowIndex - 1))
+  state = setTranscriptScroll(state, max - top, max)
+  return true
 }
 
 function updateFindMatches() {
@@ -3922,20 +4070,24 @@ function handleFindBarChar(ch) {
   if (ch === "\r" || ch === "\n") {
     if (findBar.matches.length) {
       findBar.index = (findBar.index + 1) % findBar.matches.length
-      state = scrollTranscript(state, 1, widgets.transcript.maxScroll)
+      jumpToTranscriptMessage(findBar.matches[findBar.index].idx)
     }
     frame()
     return
   }
   if (ch === "\u007f" || ch === "\b") {
     findBar.query = findBar.query.slice(0, -1)
+    findBar.index = 0
     updateFindMatches()
+    if (findBar.matches.length) jumpToTranscriptMessage(findBar.matches[findBar.index].idx)
     frame()
     return
   }
   if (ch >= " ") {
     findBar.query += ch
+    findBar.index = 0
     updateFindMatches()
+    if (findBar.matches.length) jumpToTranscriptMessage(findBar.matches[findBar.index].idx)
     frame()
   }
 }
@@ -4016,7 +4168,14 @@ function handleChar(ch) {
     } else if (state.focus !== "composer") {
       quit()
     } else {
-      state = setNotice(state, "press ctrl+c again to quit")
+      const now = Date.now()
+      if (now - lastCtrlCAt <= DOUBLE_ESC_MS) {
+        lastCtrlCAt = 0
+        quit()
+      } else {
+        lastCtrlCAt = now
+        state = setNotice(state, "press ctrl+c again to quit")
+      }
     }
     frame()
     return
@@ -4093,7 +4252,7 @@ function handleChar(ch) {
     }
     return
   }
-  if (code === 14) { state = widgets.tabBar.handleKey("ctrl+n", state); switchTab(state.activeTab); frame(); return }
+  if (code === 14) { cycleSessionTab(1); return }
   if ((ch === "r" || ch === "R") && state.focus === "transcript" && state.selectedBlockId && !state.composer) {
     state = widgets.transcript.handleKey("r", state)
     frame()
@@ -4175,6 +4334,7 @@ function handleChar(ch) {
     return
   }
   if (ch >= " ") {
+    state = setFocus(state, "composer")
     state = insertComposerLocal(ch)
     syncSlashDraft()
   }
@@ -4268,7 +4428,11 @@ function consumeInput(chunk) {
             frame()
           } else handleChar("\r")
         } else if (code === 127) handleChar("\u007f")
-        else if (code === 9) handleChar("\t")
+        else if (code === 9) {
+          // kitty CSI-u: ctrl+tab cycles sessions, plain tab edits the draft.
+          if (mods >= 5) cycleSessionTab(mods >= 6 ? -1 : 1)
+          else handleChar("\t")
+        }
         else if (Number.isFinite(code) && code >= 32 && code <= 0x10ffff) {
           handleChar(String.fromCodePoint(code))
         }
@@ -4279,6 +4443,27 @@ function consumeInput(chunk) {
       continue
     }
     if (/^\x1b\[[0-9;]*$/.test(inputBuffer)) return
+
+    // xterm modifyOtherKeys: ESC [ 27 ; modifier ; key ~ (ctrl+tab etc.).
+    const modify = /^\x1b\[27;(\d+);(\d+)~/.exec(inputBuffer)
+    if (modify) {
+      inputBuffer = inputBuffer.slice(modify[0].length)
+      const mods = Number(modify[1])
+      const code = Number(modify[2])
+      if (code === 9 && mods >= 5) cycleSessionTab(mods >= 6 ? -1 : 1)
+      else if (code === 116 && mods >= 3) handleTurboClick()
+      else if (code === 99 && mods >= 6 && state.focus === "transcript") copySelection()
+      continue
+    }
+
+    // Consume any other complete CSI sequence so its parameter bytes can never
+    // be typed into the composer (unhandled modifyOtherKeys, kitty releases).
+    const generic = /^\x1b\[[0-9;:]*[~A-Za-z]/.exec(inputBuffer)
+    if (generic) {
+      inputBuffer = inputBuffer.slice(generic[0].length)
+      continue
+    }
+    if (/^\x1b\[[0-9;:]*$/.test(inputBuffer)) return
 
     // SS3 application cursor keys (ESC O A-D / H / F / Q).
     const ss3 = /^\x1bO([A-DHFQ])/.exec(inputBuffer)
@@ -4315,6 +4500,9 @@ if (!TEST_MODE) {
   process.on("SIGWINCH", () => frame())
   process.on("exit", clearBackdropImage)
 
-  void boot()
+  // boot() performs synchronous engine calls; deferring it lets the first
+  // frame paint immediately instead of leaving a blank alt screen until the
+  // engine answers. boot() repaints when its data lands.
+  setImmediate(() => { void boot() })
   frame()
 }

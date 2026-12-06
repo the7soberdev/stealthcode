@@ -1,7 +1,7 @@
 import { test } from "node:test"
 import assert from "node:assert/strict"
 
-import { parseUnifiedDiff } from "../src/interactive/diff-viewer.js"
+import { parseUnifiedDiff, hunkOffsets } from "../src/interactive/diff-viewer.js"
 
 process.env.STEALTHCODE_TEST = "1"
 const {
@@ -62,4 +62,47 @@ test("/diff opens viewer with tree, split/unified, file nav, reviewed, fullscree
 
   feedInput("\x1b")
   assert.equal(inputSnapshot().diffViewer.open, false)
+})
+
+const MULTI_HUNK = [
+  "diff --git a/src/m.js b/src/m.js",
+  "--- a/src/m.js",
+  "+++ b/src/m.js",
+  "@@ -1,3 +1,3 @@",
+  " ctx1",
+  "-old1",
+  "+new1",
+  "@@ -10,3 +10,3 @@",
+  " ctx2",
+  "-old2",
+  "+new2",
+].join("\n")
+
+test("hunkOffsets reports every hunk header row in unified and split views", () => {
+  const [file] = parseUnifiedDiff(MULTI_HUNK)
+  assert.deepEqual(hunkOffsets(file, "unified"), [0, 4])
+  assert.deepEqual(hunkOffsets(file, "split"), [0, 3])
+  assert.deepEqual(hunkOffsets(null, "unified"), [])
+})
+
+test("diff viewer ]/[ jump between hunk headers, not fixed page steps", () => {
+  resetInputForTests()
+  injectDiffForTests(MULTI_HUNK)
+  feedInput("/diff\r\r")
+  assert.equal(inputSnapshot().diffViewer.scroll, 0)
+
+  feedInput("]")
+  assert.equal(inputSnapshot().diffViewer.scroll, 4, "jumps to the second hunk header row")
+
+  feedInput("]")
+  assert.equal(inputSnapshot().diffViewer.scroll, 4, "stays on the last hunk")
+
+  feedInput("[")
+  assert.equal(inputSnapshot().diffViewer.scroll, 0, "returns to the first hunk header")
+
+  feedInput("v]")
+  assert.equal(inputSnapshot().diffViewer.mode, "split")
+  assert.equal(inputSnapshot().diffViewer.scroll, 3, "split view jumps to the split hunk row")
+
+  feedInput("\x1b")
 })
