@@ -161,6 +161,17 @@ export async function disarmLimitless() {
   }
 }
 
+/** Pre-emptive counter tick from a real prompt send; no UI click required. */
+export async function tickLimitless(amount = 1) {
+  const controller = await getController()
+  if (!controller || typeof controller.tickPrompts !== "function") return getLimitlessState()
+  try {
+    return controller.tickPrompts(amount)
+  } catch {
+    return getLimitlessState()
+  }
+}
+
 export function onLimitlessStateChanged(callback) {
   if (typeof callback !== "function") return () => {}
   listeners.add(callback)
@@ -200,5 +211,6 @@ export default {
   disarmLimitless,
   getLimitlessState,
   onLimitlessStateChanged,
+  tickLimitless,
   scheduleResume,
 }

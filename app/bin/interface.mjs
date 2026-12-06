@@ -60,7 +60,7 @@ import {
 } from "../src/interactive/turbo.js"
 import {
   applyLimitlessRegions, paintLimitlessButton, hitTestLimitless,
-  armLimitless, disarmLimitless, getLimitlessState, onLimitlessStateChanged,
+  armLimitless, disarmLimitless, getLimitlessState, onLimitlessStateChanged, tickLimitless,
 } from "../src/interactive/limitless.js"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -1810,6 +1810,7 @@ function submit(text) {
   try {
     promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: prompt })
     if (inputTestMode) submitLog.push({ session: sessionID, text: prompt })
+    else void tickLimitless(1)
   } catch (error) {
     const detail = [error?.message, String(error?.stderr || "").trim()].filter(Boolean).join(" | ")
     state = setNotice(state, `send failed: ${String(detail || "unknown").slice(0, 140)}`)

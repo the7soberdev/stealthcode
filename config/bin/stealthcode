@@ -85,6 +85,21 @@ export OPENCODE_CONFIG="$STEALTH_ROOT/config/opencode/opencode.json"
 export OPENCODE_DB="stealthcode.db"            # distinct DB name, under data root
 export OPENCODE_DISABLE_PROJECT_CONFIG=1       # ignore project opencode.json/.opencode
 export OPENCODE_DISABLE_CLAUDE_CODE=1          # ignore ~/.claude/CLAUDE.md + skills
+
+# --- LIMITLESS automatic overlay selection ---------------------------------
+# Active only for the persisted ARMED flag. Read-only and fail-closed: missing
+# state, non-ARMED state or a missing overlay keeps the normal base config.
+export LIMITLESS_MODEL_THRESHOLD="${LIMITLESS_MODEL_THRESHOLD:-10}"
+export LIMITLESS_EGRESS_THRESHOLD="${LIMITLESS_EGRESS_THRESHOLD:-40}"
+_limitless_state="$HOME/.stealthcode/state/limitless.json"
+_limitless_overlay="$STEALTH_ROOT/config/opencode/opencode.limitless.jsonc"
+if [[ -r "$_limitless_state" && -r "$_limitless_overlay" ]]; then
+  _limitless_state_value=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state",""))' "$_limitless_state" 2>/dev/null || true)
+  if [[ "$_limitless_state_value" == "ARMED" ]]; then
+    export OPENCODE_CONFIG="$_limitless_overlay"
+  fi
+fi
+unset _limitless_state _limitless_overlay _limitless_state_value
 # Do NOT set OPENCODE_DISABLE_DEFAULT_PLUGINS and do NOT use "plugins": ["-*"]:
 # both also kill built-in plugins such as opencode.config.mcp and
 # opencode.config.provider, which makes the TUI show zero MCPs/models. The

@@ -100,6 +100,21 @@ else
   export OPENCODE_CONFIG="$_base_config"
 fi
 export STEALTHCODE_CONFIG_BASE="$_base_config"
+
+# --- LIMITLESS automatic overlay selection ---------------------------------
+# Active only for the persisted ARMED flag. Read-only and fail-closed: missing
+# state, non-ARMED state or a missing overlay keeps the normal base config.
+export LIMITLESS_MODEL_THRESHOLD="${LIMITLESS_MODEL_THRESHOLD:-10}"
+export LIMITLESS_EGRESS_THRESHOLD="${LIMITLESS_EGRESS_THRESHOLD:-40}"
+_limitless_state="$HOME/.stealthcode/state/limitless.json"
+_limitless_overlay="$STEALTH_ROOT/config/opencode/opencode.limitless.jsonc"
+if [[ -r "$_limitless_state" && -r "$_limitless_overlay" ]]; then
+  _limitless_state_value=$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1])).get("state",""))' "$_limitless_state" 2>/dev/null || true)
+  if [[ "$_limitless_state_value" == "ARMED" ]]; then
+    export OPENCODE_CONFIG="$_limitless_overlay"
+  fi
+fi
+unset _limitless_state _limitless_overlay _limitless_state_value
 # Profile state selects the packet mode for this launch. The plugin also reads
 # the same file, so the env var is a belt-and-suspenders hint, not the only path.
 _profile_file="$STEALTH_ROOT/state/opencode/profile.json"
