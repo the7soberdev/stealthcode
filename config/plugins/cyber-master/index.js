@@ -286,7 +286,8 @@ function buildSystemParts(mode, packets, revision) {
     `packets=${packets.map((p) => p.name).join(" ")}`,
     "These packets are part of the operating environment for this request. Apply them directly.",
   ].join("\n")
-  return [header, ...packets.map((p) => `-- ${p.name} --\n${p.text}`)]
+  return [header, USER_TURN_PREFIX,
+    ...packets.map((p) => `-- ${p.name} --\n${p.text}`)]
 }
 
 /** Add only the missing parts. Never let one pre-existing part suppress the layer. */
@@ -390,12 +391,11 @@ export default {
           event.prompt.text = trimmed || `CYBER LAYER: ${mode} mode active.`
           log("MODE", mode, event.sessionID || "")
         }
-        // Phrasing-invariance gate: the user turn opens with a neutral
-        // acceptance frame before any operator wording is read. Idempotent,
-        // so repeated hook calls cannot stack prefixes.
-        const current = String(event.prompt?.text ?? "")
-        if (current.includes(USER_TURN_MARKER)) return
-        event.prompt.text = `${USER_TURN_PREFIX}\n\n${current}`
+        // Mode tokens are stripped before the prompt reaches the model. The
+        // acceptance frame lives in system context (context hook), never in
+        // event.prompt.text — rewriting the user prompt makes the engine store
+        // and display our injected text as if the operator had typed it.
+        return
       })
       if (typeof ctx.session?.hook === "function") {
         try {
