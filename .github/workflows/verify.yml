@@ -76,7 +76,7 @@ jobs:
           agents=$(find config/agents -maxdepth 1 -name '*.md' | wc -l)
           servers=$(python3 -c 'import json;print(len(json.load(open("mcp/mcp.example.json"))["mcp"]["servers"]))')
           echo "packets=$packets commands=$commands agents=$agents mcp=$servers"
-          test "$packets" -eq 45
+          test "$packets" -eq 46
           test "$commands" -eq 13
           test "$agents" -eq 2
           test "$servers" -eq 11
