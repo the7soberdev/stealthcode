@@ -229,11 +229,11 @@ test("reducers are pure against deep-frozen state", () => {
 
 // --- slash commands -------------------------------------------------------
 
-test("slash registry has 44 commands and filters deterministically", () => {
-  assert.equal(SLASH_COMMANDS.length, 44)
-  assert.equal(new Set(SLASH_COMMANDS.map((c) => c.name)).size, 44)
+test("slash registry has 47 commands and filters deterministically", () => {
+  assert.equal(SLASH_COMMANDS.length, 47)
+  assert.equal(new Set(SLASH_COMMANDS.map((c) => c.name)).size, 47)
   assert.equal(SLASH_COMMANDS.filter((c) => c.source === "stealthcode").length, 13)
-  assert.equal(SLASH_COMMANDS.filter((c) => c.source === "builtin").length, 31)
+  assert.equal(SLASH_COMMANDS.filter((c) => c.source === "builtin").length, 34)
   assert.equal(filterSlash("")[0].name, "arsenal")
   assert.ok(filterSlash("loop").some((c) => c.name === "loop-stop"))
   assert.ok(filterSlash("/red").some((c) => c.name === "red"))
@@ -245,12 +245,12 @@ test("slash registry has 44 commands and filters deterministically", () => {
 const EXPECTED_SLASH_NAMES = Object.freeze([
   // 13 repo commands from config/commands/
   "arsenal", "blue", "cyber", "cyber-off", "ctf", "builder", "writer", "loop", "loop-stop", "purple", "red", "re", "restart",
-  // 31 OpenCode + custom built-ins
+  // 34 OpenCode + custom built-ins
   "help", "profile", "ask", "settings", "models", "mode",
   "accounts", "permissions", "permissions: projectory", "projectory", "errors",
   "agents", "commands", "clear", "compact", "export", "share", "init",
   "review", "diff", "tui", "theme", "plugins", "mcp", "session", "new", "rename",
-  "unshare", "undo", "redo", "effort",
+  "unshare", "undo", "redo", "effort", "support", "guide", "limitless-guide",
 ])
 
 function slashState(draft, selected = 0) {
@@ -261,14 +261,14 @@ function slashState(draft, selected = 0) {
   })
 }
 
-test("slash popup covers all 44 commands and opens on a bare / draft", () => {
+test("slash popup covers all 47 commands and opens on a bare / draft", () => {
   const regions = computeRegions(100, 24)
   const grid = new Grid(100, 24)
   const widgets = renderAll(createWidgets(), grid, regions, slashState("/"))
   const overlay = widgets.slashOverlay
 
   assert.deepEqual(SLASH_COMMANDS.map((command) => command.name), [...EXPECTED_SLASH_NAMES])
-  assert.equal(overlay.commands.length, 44)
+  assert.equal(overlay.commands.length, 47)
   assert.deepEqual(SLASH_COMMANDS.filter((c) => c.source === "stealthcode").map((c) => c.name),
     EXPECTED_SLASH_NAMES.slice(0, 13))
   assert.deepEqual(SLASH_COMMANDS.filter((c) => c.source === "builtin").map((c) => c.name),
@@ -312,7 +312,7 @@ test("/mod filters toward models and up/down move the popup selection", () => {
   state = widgets.slashOverlay.handleKey("up", state)
   assert.equal(state.slash.selected, 0)
   state = widgets.slashOverlay.handleKey("end", state)
-  assert.equal(state.slash.selected, 43)
+  assert.equal(state.slash.selected, 46)
   state = widgets.slashOverlay.handleKey("home", state)
   assert.equal(state.slash.selected, 0)
 
@@ -363,8 +363,9 @@ test("slash popup stays inside the transcript at small and large sizes", () => {
 
 test("locally handled slash commands are exactly the UI-only set", () => {
   assert.deepEqual([...LOCAL_SLASH_NAMES].sort(), [
-    "accounts", "agents", "ask", "clear", "commands", "effort", "errors", "help", "mcp", "mode", "models", "new",
-    "permissions", "permissions: projectory", "profile", "projectory", "session", "settings", "theme",
+    "accounts", "agents", "ask", "clear", "commands", "effort", "errors", "guide", "help", "limitless-guide",
+    "mcp", "mode", "models", "new", "permissions", "permissions: projectory", "profile", "projectory",
+    "session", "settings", "support", "theme",
   ])
   for (const name of ["arsenal", "loop", "restart", "compact", "export", "diff", "rename", "undo"]) {
     assert.equal(LOCAL_SLASH_NAMES.includes(name), false, `${name} must stay an engine prompt`)
@@ -2222,14 +2223,14 @@ test("fake input: Escape closes the picker without calling the model route", () 
   assert.deepEqual(transportCalls, [])
 })
 
-test("ctrl+p opens a 53-row palette (44 commands + 9 actions) inside the transcript", () => {
+test("ctrl+p opens a 56-row palette (47 commands + 9 actions) inside the transcript", () => {
   resetInputForTests()
   const snap = feedInput("\x10")
   assert.equal(snap.palette.open, true)
   assert.equal(snap.activeTab, 0, "ctrl+p must not switch tabs")
   assert.equal(snap.composer, "")
-  assert.equal(paletteEntries("").length, 53)
-  assert.equal(SLASH_COMMANDS.length, 44)
+  assert.equal(paletteEntries("").length, 56)
+  assert.equal(SLASH_COMMANDS.length, 47)
   assert.equal(PALETTE_ACTIONS.length, 9)
 
   for (const [width, height] of [[40, 12], [100, 24], [140, 40]]) {
@@ -2304,7 +2305,7 @@ test("/effort is a registered local command and is in the ctrl+p palette", () =>
   assert.ok(effort, "/effort must be in the registry")
   assert.equal(effort.description, "Set reasoning effort (none/low/medium/high/xhigh/max)")
   assert.equal(effort.source, "builtin")
-  assert.equal(SLASH_COMMANDS.length, 44)
+  assert.equal(SLASH_COMMANDS.length, 47)
   assert.ok(LOCAL_SLASH_NAMES.includes("effort"))
   assert.equal(filterSlash("effort")[0].name, "effort")
   assert.ok(paletteEntries("").some((entry) => entry.kind === "command" && entry.name === "effort"))

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Accounts &amp; Keys — StealthCode</title>
+  <meta name="description" content="How StealthCode accounts, the ordered key pool and provider credentials work, without touching your original OpenCode account.">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span> StealthCode <span class="small">/ accounts</span></a>
+    <nav class="nav">
+      <a href="index.html">Guide</a>
+      <a href="index.html#verify">Verify</a>
+      <a href="#pool">Pool</a>
+      <a href="#harvest">Harvest</a>
+      <a href="#isolation">Isolation</a>
+      <a href="limitless.html">Limitless</a>
+    </nav>
+    <button class="icon-btn" data-theme-toggle aria-label="Toggle color theme">light mode</button>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="hero">
+    <span class="eyebrow">Reference · credentials</span>
+    <h1>Accounts and<br><em>the key pool.</em></h1>
+    <p class="lede">One main credential, an ordered rotation pool, and a hard boundary around the account you already use. Everything below is local file and TUI work — no remote control panel.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#pool">Understand the pool</a>
+      <a class="btn" href="index.html#support">Back to full guide</a>
+    </div>
+  </div>
+
+  <div class="content">
+    <aside class="sidebar">
+      <h4>On this page</h4>
+      <a href="#inventory" class="active">01 · Inventory</a>
+      <a href="#pool">02 · Ordered pool</a>
+      <a href="#harvest">03 · Add a key</a>
+      <a href="#isolation">04 · Original account</a>
+      <a href="#safety">05 · Handling rules</a>
+      <a href="#troubleshoot">06 · Troubleshooting</a>
+    </aside>
+
+    <div>
+      <section class="block" id="inventory">
+        <h2>01 · The inventory</h2>
+        <p>Open <code>/accounts</code> inside the TUI. Three sections are shown:</p>
+        <div class="grid">
+          <div class="card"><span class="num">MAIN</span><h3>Main credential</h3><p>The provider entry currently used by the running engine. Masked by default; reveal is an explicit action.</p></div>
+          <div class="card"><span class="num">POOL</span><h3>Key pool</h3><p>Ordered lines from <code>keys.txt</code>. Line one is tried first; each 429 advances the cursor.</p></div>
+          <div class="card"><span class="num">API</span><h3>All API entries</h3><p>A flattened view of both sources for quick comparison and priority changes.</p></div>
+        </div>
+        <pre><code>~/.stealthcode/data/opencode/auth.json   # main credential (0600)
+~/.config/egress-rotator/keys.txt        # pool, one key per line (0600)</code><button class="copy">copy</button></pre>
+        <p>Mutations use a temporary file plus <code>rename</code>, so a crash cannot leave a half-written credential. A timestamped <code>.bak_accounts_*</code> copy is kept next to every file before it changes.</p>
+      </section>
+
+      <section class="block" id="pool">
+        <h2>02 · Ordered pool mechanics</h2>
+        <p>The rotator reads keys from top to bottom. When a provider answers <code>429 Too Many Requests</code>, the rotator marks that key cooling and moves to the next. Priority changes reorder the file; the first active line always has the highest priority.</p>
+        <pre><code># one API key per line; rotate on 429
+oc_sk_aaaaaaaaaaaa_xxxxxxxxxxxxxxxxxxxxxxxx
+oc_sk_bbbbbbbbbbbb_yyyyyyyyyyyyyyyyyyyyyyyy
+oc_sk_cccccccccccc_zzzzzzzzzzzzzzzzzzzzzzzz</code><button class="copy">copy</button></pre>
+        <div class="note"><p>Comment lines beginning with <code>#</code> are preserved on every pool write. Keep your own notes above the keys — the TUI will not delete them.</p></div>
+        <h3>Operations in the TUI</h3>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Action</th><th>Effect</th></tr></thead>
+            <tbody>
+              <tr><td>Add key</td><td>Validates shape, appends to pool, reloads rotator</td></tr>
+              <tr><td>Remove key</td><td>Deletes by pool id, masked value or key tail</td></tr>
+              <tr><td>Change key</td><td>Replaces one pool line, rejects duplicates</td></tr>
+              <tr><td>Set priority</td><td>Moves a key to the requested 1-based position</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="block" id="harvest">
+        <h2>03 · Adding a fresh key</h2>
+        <p>A new key comes from signing into the provider with a fresh account. The TUI does not create accounts or click through signup pages — you do that in a browser. Once the key is in hand:</p>
+        <div class="step"><span class="step-n">1</span><div><h3>Sign in with the new account</h3><p>Use a browser session or the provider CLI flow. Confirm the account you are signing into is the new one, not your primary.</p></div></div>
+        <div class="step"><span class="step-n">2</span><div><h3>Read the issued key</h3><p>The CLI writes it into its own auth store. Copy only the <code>oc_sk_…</code> value — never a session cookie or password.</p></div></div>
+        <div class="step"><span class="step-n">3</span><div><h3>Add it to the pool</h3><p>Use <code>/accounts → add pool key</code>, or run <code>add-key.sh &lt;key&gt;</code>. The add path validates the key against the live inference endpoint before appending.</p></div></div>
+        <div class="step"><span class="step-n">4</span><div><h3>Restore your original credential</h3><p>The harvesting workflow keeps a backup and restores it at the end, so the running engine continues using your own account while the new key waits in the pool.</p></div></div>
+        <div class="step"><span class="step-n">5</span><div><h3>Change network identity before the next account</h3><p>See the <a href="limitless.html">LIMITLESS and hotspot rotation guide</a>. A fresh key on a stale IP is the fastest way to lose the new account.</p></div></div>
+        <pre><code>bash ~/Projects/egress-rotator/bin/add-key.sh "oc_sk_…"
+bash ~/Projects/egress-rotator/bin/add-key.sh --list</code><button class="copy">copy</button></pre>
+      </section>
+
+      <section class="block" id="isolation">
+        <h2>04 · Your original OpenCode account</h2>
+        <p>This is the boundary StealthCode is built around:</p>
+        <pre><code>ORIGINAL  ~/.local/share/opencode/auth.json
+ORIGINAL  ~/.config/opencode/
+ISOLATED  ~/.stealthcode/data/opencode/auth.json
+ISOLATED  ~/.stealthcode/config/</code><button class="copy">copy</button></pre>
+        <p>The launcher clears inherited <code>OPENCODE_*</code> environment variables, exports an isolated <code>XDG_CONFIG_HOME</code> and passes an explicit config path. It reads two optional MCP secrets from the original config into environment variables for the child process; it never writes to the original tree.</p>
+        <div class="warn"><p>If you patch StealthCode yourself, never point <code>STEALTHCODE_AUTH_FILE</code> at an original credential path. That override exists for tests and is deliberately opt-in.</p></div>
+        <p>For extra safety, keep a one-time backup of your original auth file outside both trees:</p>
+        <pre><code>cp -p ~/.local/share/opencode/auth.json ~/.local/share/opencode/auth.json.backup</code><button class="copy">copy</button></pre>
+      </section>
+
+      <section class="block" id="safety">
+        <h2>05 · Handling rules</h2>
+        <div class="grid">
+          <div class="card"><h3>Mask by default</h3><p>The TUI never prints full keys in lists. Reveal is a separate, explicit action.</p></div>
+          <div class="card"><h3>Atomic writes</h3><p>Write to a temporary file, <code>chmod 0600</code>, then rename. No truncated secrets after a crash.</p></div>
+          <div class="card"><h3>Timestamped backups</h3><p>Every mutation leaves a <code>.bak_accounts_*</code> sibling so a bad change can be rolled back.</p></div>
+          <div class="card"><h3>No duplicates</h3><p>Adding an existing key or changing a key to one already pooled is rejected.</p></div>
+        </div>
+      </section>
+
+      <section class="block" id="troubleshoot">
+        <h2>06 · Troubleshooting</h2>
+        <details open><summary>Added key but the rotator still returns 429 on the first key</summary><p>Reload the rotator: <code>systemctl --user reload egress-rotator</code> (the TUI tries this automatically). Check <code>add-key.sh --list</code> for the cooldown state.</p></details>
+        <details><summary>"key already pooled"</summary><p>The exact value is already present. Use set-priority if you want it tried earlier.</p></details>
+        <details><summary>"not an oc_sk key"</summary><p>The add gate only accepts StealthCode inference keys. Provider OAuth tokens are not pool entries.</p></details>
+        <details><summary>Doctor reports lock drift after an edits session</summary><p>You changed a sealed file. Reinstall the release rather than editing the manifest — the manifest is the integrity record, not a to-do list.</p></details>
+      </section>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="badge-row"><span class="badge ok">masked secrets</span><span class="badge ok">0600 writes</span><span class="badge">atomic + backup</span><span class="badge">isolated root</span></div>
+    <div><a href="index.html">Full guide</a> · <a href="limitless.html">Limitless + hotspot rotation</a></div>
+  </footer>
+</main>
+</body>
+</html>

@@ -1,0 +1,40 @@
+#!/usr/bin/env bash
+# Open a StealthCode guide page in the system browser.
+set -euo pipefail
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+KIND="${1:-support}"
+case "$KIND" in
+  support|guide) PAGE="docs/site/index.html"; ENV_NAME="STEALTHCODE_SUPPORT_URL"; HOSTED="https://the7soberdev.github.io/stealthcode/" ;;
+  limitless)     PAGE="docs/site/limitless.html"; ENV_NAME="STEALTHCODE_LIMITLESS_URL"; HOSTED="https://the7soberdev.github.io/stealthcode/limitless.html" ;;
+  accounts)      PAGE="docs/site/accounts.html"; ENV_NAME="STEALTHCODE_ACCOUNTS_URL"; HOSTED="https://the7soberdev.github.io/stealthcode/accounts.html" ;;
+  *)
+    printf 'usage: stealthcode guide [support|limitless|accounts]\n' >&2
+    exit 2
+    ;;
+esac
+
+URL="${!ENV_NAME:-}"
+if [[ -z "$URL" && "${STEALTHCODE_DOCS_HOSTED:-0}" == "1" ]]; then
+  URL="$HOSTED"
+fi
+if [[ -z "$URL" ]]; then
+  FILE="$ROOT/$PAGE"
+  if [[ ! -f "$FILE" ]]; then
+    printf 'stealthcode: bundled guide missing at %s\n' "$FILE" >&2
+    exit 1
+  fi
+  URL="$(python3 - "$FILE" <<'PY'
+import sys
+from pathlib import Path
+print(Path(sys.argv[1]).resolve().as_uri())
+PY
+)"
+fi
+
+python3 - "$URL" <<'PY'
+import sys, webbrowser
+url = sys.argv[1]
+ok = webbrowser.open(url)
+print(f"opened {url}" if ok else f"guide: {url}")
+PY

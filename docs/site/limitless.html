@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LIMITLESS &amp; Hotspot Rotation — StealthCode</title>
+  <meta name="description" content="The complete LIMITLESS guide: arming behavior, escalation thresholds, skip-for-now mode, and the hotspot rotation method for fresh accounts.">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span> StealthCode <span class="small">/ limitless</span></a>
+    <nav class="nav">
+      <a href="index.html">Guide</a>
+      <a href="#tile">The tile</a>
+      <a href="#skip">Skip for now</a>
+      <a href="#hotspot">Hotspot rotation</a>
+      <a href="#checklist">Checklist</a>
+      <a href="accounts.html">Accounts</a>
+    </nav>
+    <button class="icon-btn" data-theme-toggle aria-label="Toggle color theme">light mode</button>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="hero">
+    <span class="eyebrow">Escalation · reference</span>
+    <h1>LIMITLESS,<br><em>without surprises.</em></h1>
+    <p class="lede">One tile, one persisted flag, two ways to use it: arm escalation when a run gets expensive, or keep it pinned to this guide while you are still setting up accounts. Both are deliberate — neither happens by accident.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#tile">How the tile works</a>
+      <a class="btn" href="#hotspot">Hotspot rotation method</a>
+    </div>
+  </div>
+
+  <div class="content">
+    <aside class="sidebar">
+      <h4>On this page</h4>
+      <a href="#tile" class="active">01 · The tile</a>
+      <a href="#arm">02 · Arming</a>
+      <a href="#skip">03 · Skip for now</a>
+      <a href="#hotspot">04 · Hotspot rotation</a>
+      <a href="#checklist">05 · Checklist</a>
+      <a href="#faq">06 · FAQ</a>
+    </aside>
+
+    <div>
+      <section class="block" id="tile">
+        <h2>01 · The LIMITLESS tile</h2>
+        <p>The tile sits in the status strip immediately left of TURBO. It reserves exactly thirteen cells, so no existing widget moves. Colors encode state:</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>State</th><th>Label</th><th>Meaning</th></tr></thead>
+            <tbody>
+              <tr><td>DISARMED</td><td><code>[ LIMITLESS ]</code></td><td>Normal operation</td></tr>
+              <tr><td>ARMING</td><td><code>[ ARMING.... ]</code></td><td>Controller is applying the overlay</td></tr>
+              <tr><td>ARMED</td><td><code>[*LIMITLESS*]</code></td><td>Escalation overlay active</td></tr>
+              <tr><td>DISARMING</td><td><code>[ DISARMING ]</code></td><td>Reverting to base config</td></tr>
+              <tr><td>ARM_FAILED</td><td><code>[ ARM FAIL! ]</code></td><td>Halted; no automatic recovery</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p>Click the tile, or press <span class="kbd">ctrl</span>+<span class="kbd">t</span>, to interact with it.</p>
+      </section>
+
+      <section class="block" id="arm">
+        <h2>02 · Arming behavior</h2>
+        <p>Arming is fail-closed. The launcher only selects the escalation overlay when the persisted state file says <code>ARMED</code> and the overlay file exists and is readable. A missing, corrupt or non-ARMED state leaves the sealed base config untouched.</p>
+        <pre><code>~/.stealthcode/state/limitless.json          # single persisted flag
+config/opencode/opencode.limitless.jsonc     # escalation overlay (read-only)</code><button class="copy">copy</button></pre>
+        <p>Thresholds live in the overlay and can be overridden with <code>LIMITLESS_MODEL_THRESHOLD</code> and <code>LIMITLESS_EGRESS_THRESHOLD</code>. The tile also receives a non-blocking counter tick from real prompt sends, so a long run can escalate without another click.</p>
+        <div class="note"><p>An <code>ARM_FAILED</code> state is a stop sign, not a retry prompt. Inspect the controller and state file before clicking again.</p></div>
+      </section>
+
+      <section class="block" id="skip">
+        <h2>03 · "Skip for now"</h2>
+        <p>The final step of the first-run terminal page contains a <strong>skip for now</strong> button. Clicking it writes <code>skippedLimitless: true</code> into <code>~/.stealthcode/state/onboarding.json</code> and closes the guide.</p>
+        <p>From then on, every click on the LIMITLESS tile opens <strong>this page</strong> in your browser instead of arming. The tile never silently arms while that flag is set.</p>
+        <div class="quote">
+          <p class="small">What the terminal page shows in small text:</p>
+          <p>"skip for now disarms the tile: later LIMITLESS clicks open the guide instead of arming."</p>
+        </div>
+        <h3>Turn arming back on</h3>
+        <pre><code># edit ~/.stealthcode/state/onboarding.json and set:
+"skippedLimitless": false</code><button class="copy">copy</button></pre>
+        <p>Or delete the onboarding state file and complete the guide again, this time choosing Finish instead of Skip.</p>
+      </section>
+
+      <section class="block" id="hotspot">
+        <h2>04 · Hotspot rotation</h2>
+        <p>Each fresh account should get a fresh network identity. The short form is printed in the terminal page in a smaller, dimmed lane:</p>
+        <div class="quote">
+          <p class="small">hotspot rotation (quoted from the terminal page):</p>
+          <p>"create one account → harvest one key → add it to the pool → switch the mobile hotspot / cellular IP before the next account."</p>
+          <p class="small">"Keep the phone on cellular, confirm the new public IP, then continue."</p>
+        </div>
+        <h3>The full loop</h3>
+        <div class="step"><span class="step-n">1</span><div><h3>Confirm the current public IP</h3><p>Check it from the device that will create the account. Record it next to the account entry so you can prove it changed.</p></div></div>
+        <div class="step"><span class="step-n">2</span><div><h3>Create exactly one account</h3><p>Use a private browser tab. Finish verification, including any mailbox code, before moving on.</p></div></div>
+        <div class="step"><span class="step-n">3</span><div><h3>Sign in and harvest one key</h3><p>Let the CLI store the credential, then copy the issued key. Do not reuse a browser profile across accounts.</p></div></div>
+        <div class="step"><span class="step-n">4</span><div><h3>Add the key to the pool</h3><p><code>/accounts → add pool key</code> or <code>add-key.sh &lt;key&gt;</code>. Confirm the pool count increased by one.</p></div></div>
+        <div class="step"><span class="step-n">5</span><div><h3>Restore your original credential</h3><p>The harvest flow restores the backup automatically. Verify the engine is still on your own account.</p></div></div>
+        <div class="step"><span class="step-n">6</span><div><h3>Rotate the hotspot / cellular IP</h3><p>Cycle the mobile data connection until the public IP is different. Confirm the new value before starting the next account.</p></div></div>
+        <div class="warn"><p>Do not rotate with a VPN still connected unless you intend to use the VPN exit as the identity. A VPN over a changing hotspot can hand you the same exit IP twice.</p></div>
+      </section>
+
+      <section class="block" id="checklist">
+        <h2>05 · Per-account checklist</h2>
+        <pre><code>[ ] public IP recorded and different from previous account
+[ ] private browser tab, no reused profile
+[ ] account created + verification completed
+[ ] one key harvested
+[ ] key validated and appended to pool
+[ ] original credential restored
+[ ] hotspot / cellular IP rotated and confirmed
+[ ] log line appended (account, key, exit IP, timestamp)</code><button class="copy">copy</button></pre>
+        <p>Repeat until the pool holds the number of keys you need. Stop immediately on a bot-check or access-restriction page — change the network identity and wait before retrying.</p>
+      </section>
+
+      <section class="block" id="faq">
+        <h2>06 · FAQ</h2>
+        <details open><summary>Does skip for now delete anything?</summary><p>No. It writes one boolean into the onboarding state file. Keys, accounts, sessions and the sealed config are untouched.</p></details>
+        <details><summary>Why does the guide page open in a browser and not in the terminal?</summary><p>The terminal page is the short version. The browser page holds the full procedure, checklists and troubleshooting, and it is reachable from the corner SUPPORT link in the TUI.</p></details>
+        <details><summary>Is there a hosted version?</summary><p>Set <code>STEALTHCODE_SUPPORT_URL</code> and the matching LIMITLESS / accounts URLs to point the TUI at your own hosted copy. Without them, the bundled HTML is opened from disk.</p></details>
+        <details><summary>Can LIMITLESS break my original account?</summary><p>It only switches the isolated StealthCode config overlay. Your OpenCode credential files and config root are outside that path.</p></details>
+      </section>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="badge-row"><span class="badge ok">fail closed</span><span class="badge">one state file</span><span class="badge">isolated overlay</span><span class="badge">guide-only mode</span></div>
+    <div><a href="index.html">Full guide</a> · <a href="accounts.html">Accounts &amp; keys</a></div>
+  </footer>
+</main>
+</body>
+</html>

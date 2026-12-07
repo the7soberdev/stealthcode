@@ -16,6 +16,7 @@
 | `stealthcode --banner` | Print the boot wordmark and exit |
 | `stealthcode init` | First-run wizard: profile, mode, checks |
 | `stealthcode doctor` | Health check for Node, config, engine, service, profile, and lock |
+| `stealthcode guide [support\|limitless\|accounts]` | Open the bundled full guide in the browser (or the hosted URL when configured) |
 | `stealthcode profile list` | List the 11 profile presets and mark the active one |
 | `stealthcode profile use NAME` | Activate a preset and write `$STATE/state/opencode/profile.json` |
 | `stealthcode profile show` / `mode` / `reset` / `path` | Inspect, set the packet mode, clear, or print the state path |

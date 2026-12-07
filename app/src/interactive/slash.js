@@ -52,6 +52,9 @@ const BUILTIN_COMMANDS = Object.freeze([
   { name: "undo", description: "Undo the last message", source: "builtin" },
   { name: "redo", description: "Redo the last undone message", source: "builtin" },
   { name: "effort", description: "Set reasoning effort (none/low/medium/high/xhigh/max)", source: "builtin" },
+  { name: "support", description: "Open the full guide and support page in the browser", source: "builtin" },
+  { name: "guide", description: "Reopen the first-run terminal guide", source: "builtin" },
+  { name: "limitless-guide", description: "Open the LIMITLESS + hotspot rotation guide", source: "builtin" },
 ]);
 
 export const SLASH_COMMANDS = Object.freeze([
@@ -78,6 +81,7 @@ export function isSlashDraft(text) {
 export const LOCAL_SLASH_NAMES = Object.freeze([
   "help", "commands", "clear", "models", "agents", "theme", "mcp", "session", "new", "effort", "settings", "ask", "mode",
   "accounts", "permissions", "permissions: projectory", "projectory", "errors", "profile",
+  "support", "guide", "limitless-guide",
 ]);
 
 /** Filter by name prefix first, then by description substring. */

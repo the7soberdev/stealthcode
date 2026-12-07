@@ -1,0 +1,167 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>StealthCode — Public Guide &amp; Support</title>
+  <meta name="description" content="Complete StealthCode community edition guide: install, sealed config, sessions, key pool, account isolation, LIMITLESS and hotspot rotation.">
+  <link rel="stylesheet" href="assets/site.css">
+  <script src="assets/site.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="topbar-inner">
+    <a class="brand" href="index.html"><span class="brand-mark">S</span> StealthCode <span class="small">/ guide</span></a>
+    <nav class="nav">
+      <a href="#start">Start</a>
+      <a href="#verify">Verify</a>
+      <a href="#session">Session</a>
+      <a href="accounts.html">Accounts</a>
+      <a href="limitless.html">Limitless</a>
+      <a href="#support">Support</a>
+    </nav>
+    <button class="icon-btn" data-theme-toggle aria-label="Toggle color theme">light mode</button>
+  </div>
+</header>
+
+<main class="shell">
+  <div class="hero">
+    <span class="eyebrow">Community edition · v1.0.0</span>
+    <h1>A professional terminal<br>for <em>serious</em> work.</h1>
+    <p class="lede">StealthCode is a sealed, isolated OpenCode distribution with a custom TUI, a private config root, a managed key pool and an optional escalation tile. This is the complete operating guide — from first launch to a clean production setup.</p>
+    <div class="hero-actions">
+      <a class="btn primary" href="#start">Start the guide →</a>
+      <a class="btn" href="accounts.html">Accounts &amp; keys</a>
+      <a class="btn ghost" href="limitless.html">Limitless + hotspot rotation</a>
+    </div>
+  </div>
+
+  <div class="content">
+    <aside class="sidebar">
+      <h4>On this page</h4>
+      <a href="#start" class="active">01 · Start here</a>
+      <a href="#verify">02 · Verify install</a>
+      <a href="#session">03 · Work in a session</a>
+      <a href="#accounts">04 · Accounts &amp; keys</a>
+      <a href="#isolation">05 · Account isolation</a>
+      <a href="#limitless">06 · Limitless</a>
+      <a href="#support">07 · Support &amp; FAQ</a>
+    </aside>
+
+    <div>
+      <section class="block" id="start">
+        <h2>01 · Start here</h2>
+        <p>The first launch opens a terminal page with five short steps. It appears once. Use <span class="kbd">↑</span> <span class="kbd">↓</span> to move, <span class="kbd">Enter</span> to advance and <span class="kbd">Esc</span> to close. Reopen it any time with <code>/guide</code>.</p>
+        <div class="grid">
+          <div class="card"><span class="num">01</span><h3>Install</h3><p>Run the bundled installer. It links <code>stealthcode</code> into your PATH and never replaces an existing OpenCode command.</p></div>
+          <div class="card"><span class="num">02</span><h3>Verify</h3><p><code>stealthcode doctor</code> and <code>stealthcode verify</code> prove the pin, plugins, MCP servers and sealed config are intact.</p></div>
+          <div class="card"><span class="num">03</span><h3>Launch</h3><p>Type <code>stealthcode</code>. A task at the prompt plus <span class="kbd">Enter</span> starts your first session.</p></div>
+        </div>
+        <div class="note"><p><strong>One copy, one operator.</strong> StealthCode uses its own config, data, state and cache roots. It does not share a service, plugins, memories or sessions with a stock OpenCode instance.</p></div>
+      </section>
+
+      <section class="block" id="verify">
+        <h2>02 · Verify the install</h2>
+        <p>Before trusting a production machine, run both checks. They are read-only and print numeric pass/fail counts.</p>
+        <pre><code>stealthcode doctor          # node, core pin, plugins, MCP, sealed lock
+stealthcode verify          # cyber · loop · lock gate suites
+stealthcode verify:lock     # hash + 0444 mode check on sealed config
+stealthcode --version       # pinned core: OpenCode 2.1.2</code><button class="copy">copy</button></pre>
+        <h3>What "sealed config" means</h3>
+        <p>The community edition ships a read-only config tree. Every file is mode <code>0444</code> and listed in <code>config/lock/MANIFEST.sha256</code>. The lock gate hashes all listed files on every verification run and fails on any drift. You should never edit files under <code>config/</code> directly — use profiles, plugins or the in-memory Settings overlay instead.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Gate</th><th>Checks</th><th>Failure behavior</th></tr></thead>
+            <tbody>
+              <tr><td><code>verify:lock</code></td><td>hash + 0444 mode</td><td>Refuses to report PASS on drift</td></tr>
+              <tr><td><code>verify:cyber</code></td><td>30 checks</td><td>Lists each failed injection surface</td></tr>
+              <tr><td><code>verify:loop</code></td><td>autonomous-loop harness</td><td>Reports command discovery + runtime load</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="warn"><p>If a lock gate fails on a fresh download, do not edit the manifest. Re-download the release — a drifted manifest means the package was modified after signing.</p></div>
+      </section>
+
+      <section class="block" id="session">
+        <h2>03 · Work in a session</h2>
+        <p>The TUI is a real widget tree: tabs, a scrollable transcript, selectable tool cards, a composer, a status strip and an optional right panel. Everything is reachable from the keyboard.</p>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Keys</th><th>Action</th></tr></thead>
+            <tbody>
+              <tr><td><span class="kbd">/</span></td><td>Command palette — every slash command</td></tr>
+              <tr><td><span class="kbd">ctrl</span>+<span class="kbd">p</span></td><td>Command palette</td></tr>
+              <tr><td><span class="kbd">ctrl</span>+<span class="kbd">x</span> <span class="kbd">s</span></td><td>In-memory Settings</td></tr>
+              <tr><td><span class="kbd">f2</span></td><td>Agent picker (Build / Plan)</td></tr>
+              <tr><td><span class="kbd">ctrl</span>+<span class="kbd">n</span></td><td>Next session tab</td></tr>
+              <tr><td><span class="kbd">shift</span>+<span class="kbd">tab</span></td><td>Cycle primary agent</td></tr>
+              <tr><td><span class="kbd">esc</span></td><td>Close a modal</td></tr>
+              <tr><td><span class="kbd">esc</span> <span class="kbd">esc</span></td><td>Interrupt a running turn</td></tr>
+              <tr><td><span class="kbd">shift</span>+<span class="kbd">enter</span></td><td>Newline instead of submit</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <h3>Useful commands</h3>
+        <pre><code>/help        list keybinds and commands
+/model       pick provider + model
+/theme       switch any of the nine themes
+/ask         queue a question without interrupting
+/accounts    main credential + ordered key pool
+/support     open this guide in your browser
+/guide       reopen the first-run terminal page</code><button class="copy">copy</button></pre>
+        <p>Review every generated diff and shell command before accepting. StealthCode gives the model real tools; you remain the one who decides what runs.</p>
+      </section>
+
+      <section class="block" id="accounts">
+        <h2>04 · Accounts &amp; keys</h2>
+        <p><code>/accounts</code> opens the inventory. It shows the main credential and the ordered rotation pool. Secrets are masked. Adds, removals and priority changes write atomically with mode <code>0600</code> and keep timestamped backups.</p>
+        <pre><code>~/.stealthcode/data/opencode/auth.json     # isolated main credential
+~/.config/egress-rotator/keys.txt           # ordered key pool (first = highest priority)</code><button class="copy">copy</button></pre>
+        <p>The pool is consumed by <code>egress-rotator</code>: on HTTP 429 it moves to the next key. Adding a key through the TUI reloads the rotator service automatically.</p>
+        <a class="btn" href="accounts.html">Read the full accounts guide →</a>
+      </section>
+
+      <section class="block" id="isolation">
+        <h2>05 · Your original OpenCode account</h2>
+        <p>StealthCode never writes to the stock OpenCode credential files. The launcher discards inherited <code>OPENCODE_*</code> variables, points <code>XDG_CONFIG_HOME</code> at the StealthCode root and selects a config inside that root. The only thing it reads from your original config is two optional MCP credential values, resolved into environment variables for the child process — nothing is written back.</p>
+        <div class="note"><p><strong>Verified boundary.</strong> Main credential: <code>~/.stealthcode/data/opencode/auth.json</code>. Original OpenCode: <code>~/.local/share/opencode/auth.json</code> and <code>~/.config/opencode/</code>. No code path in the community edition writes to the latter pair.</p></div>
+        <p>If you want belt-and-braces protection, back up your original auth file once and keep it outside the StealthCode root:</p>
+        <pre><code>cp -p ~/.local/share/opencode/auth.json ~/.local/share/opencode/auth.json.backup</code><button class="copy">copy</button></pre>
+      </section>
+
+      <section class="block" id="limitless">
+        <h2>06 · LIMITLESS and hotspot rotation</h2>
+        <p>The <code>LIMITLESS</code> tile in the status strip arms automatic escalation when a run becomes expensive or gets rate-limited. It uses a dedicated persisted flag and an overlay config; a missing or malformed state file fails closed.</p>
+        <p>The last step of the first-run page includes a <strong>skip for now</strong> button. After you click it, every later click on the LIMITLESS tile opens the guide in your browser instead of arming. This is intentional: it keeps a new operator in the documentation loop until they are ready.</p>
+        <div class="quote">
+          <p class="small">hotspot rotation (quoted from the terminal page):</p>
+          <p>"create one account → harvest one key → add it to the pool → switch the mobile hotspot / cellular IP before the next account."</p>
+          <p class="small">"Keep the phone on cellular, confirm the new public IP, then continue."</p>
+        </div>
+        <a class="btn" href="limitless.html">Open the complete LIMITLESS guide →</a>
+      </section>
+
+      <section class="block" id="support">
+        <h2>07 · Support &amp; FAQ</h2>
+        <div class="grid">
+          <div class="card"><span class="num">SOURCE</span><h3>GitHub</h3><p><a href="https://github.com/the7soberdev/stealthcode">the7soberdev/stealthcode</a> — releases, issues, changelog.</p></div>
+          <div class="card"><span class="num">LOCAL</span><h3>Offline page</h3><p>These HTML files ship with the CLI. The corner SUPPORT link opens them through <code>file://</code> when no hosted URL is configured.</p></div>
+          <div class="card"><span class="num">HEALTH</span><h3>Diagnostics</h3><p><code>stealthcode doctor</code> prints the exact failing subsystem instead of a generic error.</p></div>
+        </div>
+
+        <details open><summary>Why does the first page appear only once?</summary><p>It writes <code>~/.stealthcode/state/onboarding.json</code> with <code>completed: true</code>. Delete that file (or run <code>/guide</code>) to see it again. Your choice is a file, not a hidden setting.</p></details>
+        <details><summary>How do I turn LIMITLESS arming back on after "skip for now"?</summary><p>Set <code>skippedLimitless</code> to <code>false</code> in <code>~/.stealthcode/state/onboarding.json</code>, or delete the file and complete the guide again. The tile then arms normally.</p></details>
+        <details><summary>Can I point the support link at my own documentation?</summary><p>Yes. Set <code>STEALTHCODE_SUPPORT_URL</code>, <code>STEALTHCODE_LIMITLESS_URL</code> or <code>STEALTHCODE_ACCOUNTS_URL</code> before launch. For a hosted copy of these pages, set <code>STEALTHCODE_DOCS_HOSTED=1</code>.</p></details>
+        <details><summary>Does the CLI phone home?</summary><p>No telemetry is built into the guide or the TUI. Model requests go only to the provider you configured.</p></details>
+        <details><summary>What breaks the sealed lock?</summary><p>Editing any file listed in <code>config/lock/MANIFEST.sha256</code>, or changing its mode away from <code>0444</code>. Reinstall instead of editing the manifest.</p></details>
+      </section>
+    </div>
+  </div>
+
+  <footer class="footer">
+    <div class="badge-row"><span class="badge ok">sealed config</span><span class="badge ok">isolated account</span><span class="badge">pinned core 2.1.2</span><span class="badge">community edition</span></div>
+    <div>StealthCode · one copy, one operator · <a href="https://github.com/the7soberdev/stealthcode">source</a></div>
+  </footer>
+</main>
+</body>
+</html>

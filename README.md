@@ -3,8 +3,8 @@
 [![License](https://img.shields.io/badge/license-UNLICENSED-lightgrey)](package.json)
 [![Node](https://img.shields.io/badge/node-%3E%3D22-3c873a)](package.json)
 [![OpenCode](https://img.shields.io/badge/opencode-2.1.2%20pin-2f6feb)](package.json)
-[![Config](https://img.shields.io/badge/config-sealed%20110%20files-6e40c9)](config/lock/MANIFEST.sha256)
-[![Tests](https://img.shields.io/badge/tests-337%2F337-2ea043)](app/tests)
+[![Config](https://img.shields.io/badge/config-sealed%20111%20files-6e40c9)](config/lock/MANIFEST.sha256)
+[![Tests](https://img.shields.io/badge/tests-379%2F379-2ea043)](app/tests)
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
 layer, plugins, agents, commands, gate suites, MCP server guides, local labs, and
@@ -19,11 +19,12 @@ a full custom terminal interface. This repository is the **community edition**.
 | Edition | Community, full custom TUI source included |
 | Core engine | OpenCode **2.1.2** (`a517687`), pinned peer constraint, never installed by this repo |
 | Interface | Visual copy of OpenCode **2.4.2**; look and layout only |
-| Config | Sealed: 110 protected files, sha256 manifest, mode `0444` |
-| Tests | 337/337 last recorded (`node --test app/tests/*.test.mjs`) |
-| Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 110 files / 0 FAIL |
+| Config | Sealed: 111 protected files, sha256 manifest, mode `0444` |
+| Tests | 379/379 last recorded (`node --test app/tests/*.test.mjs`) |
+| Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 111 files / 0 FAIL |
 | Telemetry | None. No analytics, no phone-home, no license check |
 | State | Local only: `~/.stealthcode/{config,data,state,cache}` |
+| Original account | Never written — isolated XDG root and config path |
 | Runtime | Node.js >= 22, zero external npm dependencies |
 
 The numbers above are the last recorded verification results and are re-runnable
@@ -55,6 +56,13 @@ stealthcode --version            # stealthcode 1.0.0
 stealthcode doctor               # Node, OpenCode, config, plugins, MCP, lock
 stealthcode                      # launch the interface
 ```
+
+On first launch, a professional terminal page opens with five steps: start,
+verify, session, accounts and LIMITLESS. It appears once. The corner SUPPORT
+link opens the bundled full guide in your browser; `/support`, `/guide` and
+`/limitless-guide` do the same from any session. The last step has a
+**skip for now** button — after clicking it, the LIMITLESS tile opens the guide
+instead of arming. See [`docs/site/index.html`](docs/site/index.html).
 
 Inside the interface:
 
@@ -258,7 +266,7 @@ are never committed, except the sealed manifest and marker. See
 app/       full custom TUI, engine bridge, and test suite
 config/    config tree, packets, plugins, commands, agents (no personal data)
 design/    theme JSONs, tokens, icons, boot banner
-docs/      API key, CLI, permissions, MCP, release, build prompt, status, screenshots
+docs/      API key, CLI, permissions, MCP, release, status, screenshots, site/ (public HTML guides)
 labs/      local reverse, recon, and blue-team targets
 mcp/       server map and generic per-server install guides
 scripts/   install, launch, gate suites, release, capture

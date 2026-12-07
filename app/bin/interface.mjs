@@ -59,6 +59,11 @@ import {
 import { POPUP_MESSAGES, ERROR_MESSAGES, COMMON_UPSTREAM_ERRORS, renderError } from "../src/interactive/errors.js"
 import { parseServerDraft, mergeServerConfig } from "../src/interactive/mcp-add.js"
 import {
+  shouldShowOnboarding, shouldRouteLimitlessToGuide, completeOnboarding, skipLimitless,
+  onboardingLayout, paintOnboarding, hitTestOnboarding, onboardingStepFromKey,
+} from "../src/interactive/onboarding.js"
+import { resolveDocUrl, openBrowser } from "../src/interactive/support.js"
+import {
   TURBO_LABEL, TURBO_ON_COLOR, TURBO_OFF_COLOR, TURBO_GLOW, TURBO_DISCLAIMER,
   TURBO_STATE_PATH, TURBO_CONFIG_PATH, TURBO_SOURCE_CONFIG,
   turboDisclaimer, slimConfig, initialTurboState, toggleTurbo, confirmTurbo,
@@ -199,6 +204,12 @@ let undoneStack = []
 let diffViewer = closedDiffState()
 let injectedDiff = null
 let injectedEngineMessages = null
+// First-run terminal guide. A fresh install opens it once; after completion it
+// is reachable with /guide, and the last step can pin LIMITLESS to its guide.
+let onboardingOpen = false
+let onboardingSelected = 0
+let onboardingLayoutCurrent = null
+let browserOpener = null // injectable in tests
 const DOUBLE_ESC_MS = 450
 let lastEscAt = 0
 let lastCtrlCAt = 0
@@ -242,7 +253,36 @@ onLimitlessStateChanged((next) => {
     : `LIMITLESS ${next}`, next === "ARM_FAILED" ? "error" : next === "ARMED" ? "spicy" : "info")
 })
 
+function openGuide(kind = "support") {
+  const url = resolveDocUrl(kind)
+  const ok = openBrowser(url, browserOpener || undefined)
+  state = setNotice(state, ok
+    ? `opened ${kind} guide in your browser`
+    : `could not open the browser — see docs/site/`)
+}
+
+/** "skip for now" pins LIMITLESS to the guide instead of the arm controller. */
+function closeOnboarding({ skipped = false } = {}) {
+  try {
+    if (skipped) skipLimitless(STATE)
+    else completeOnboarding(STATE)
+  } catch { /* a read-only home must not freeze the interface */ }
+  onboardingOpen = false
+  onboardingLayoutCurrent = null
+}
+
+function openOnboarding() {
+  onboardingOpen = true
+  onboardingSelected = 0
+}
+
 async function handleLimitlessClick() {
+  if (onboardingOpen) return
+  if (shouldRouteLimitlessToGuide(STATE)) {
+    openGuide("limitless")
+    frame()
+    return
+  }
   if (!sessionID || !/^ses_/.test(sessionID)) {
     state = setNotice(state, "LIMITLESS needs an active ses_ session")
     frame()
@@ -290,6 +330,10 @@ export function resetInputForTests({ session = "ses_test_input", models, model, 
   widgets.composer.lastText = null
   widgets.composer.lastCursor = -1
   inputBuffer = ""
+  onboardingOpen = false
+  onboardingSelected = 0
+  onboardingLayoutCurrent = null
+  browserOpener = null
   dragActive = false
   if (copyTimer) { clearTimeout(copyTimer); copyTimer = null }
   widgets.transcript.endDrag()
@@ -353,6 +397,32 @@ export function resetInputForTests({ session = "ses_test_input", models, model, 
     variant: String(source.variant ?? variant ?? ""),
   }
   return inputSnapshot()
+}
+
+/** First-run guide hooks: keep the page testable without a real terminal. */
+export function injectOnboardingForTests({ open = true, step = 0 } = {}) {
+  onboardingOpen = !!open
+  onboardingSelected = Math.max(0, Math.min(4, Number(step) || 0))
+  onboardingLayoutCurrent = null
+}
+
+export function setBrowserOpenerForTests(runner) {
+  browserOpener = typeof runner === "function" ? runner : null
+}
+
+export function onboardingSnapshotForTests() {
+  return {
+    open: onboardingOpen,
+    step: onboardingSelected,
+    hasLayout: !!onboardingLayoutCurrent,
+  }
+}
+
+export function renderOnboardingForTests(width = 100, height = 30, step = 0, flags = {}) {
+  const grid = new Grid(width, height)
+  const layout = onboardingLayout(width, height, step, flags)
+  paintOnboarding(grid, layout, flags)
+  return { grid, layout }
 }
 
 /** Inject a fake GET /api/model payload for picker tests. */
@@ -595,7 +665,7 @@ export function renderFrameForTests({ width = 100, height = 24 } = {}) {
     renderErrorInfo = paintRenderError(grid, error, width, height, "renderFrameForTests")
   }
   let turboRect = null
-  try { turboRect = paintTurboButton(grid, regions) } catch { /* skip */ }
+  try { if (!onboardingOpen) turboRect = paintTurboButton(grid, regions) } catch { /* skip */ }
   renderErrorInfo = renderErrorInfo || null
   void renderErrorInfo
   const limitlessRect = regions.limitlessRect ? { ...regions.limitlessRect } : null
@@ -1921,6 +1991,19 @@ function runSlash() {
       state = setComposer(state, "")
       openHelpModal()
       return
+    case "support":
+      state = setComposer(state, "")
+      openGuide("support")
+      return
+    case "guide":
+      state = setComposer(state, "")
+      openOnboarding()
+      frame()
+      return
+    case "limitless-guide":
+      state = setComposer(state, "")
+      openGuide("limitless")
+      return
     case "settings":
       state = setComposer(state, "")
       openSettings()
@@ -2031,6 +2114,7 @@ function anyModalOpen() {
   return palette.open || picker.open || effortPicker.open || themePicker.open
     || accountsModal.open || agentPicker.open || modePicker.open || sessionPicker.open || mcpModal.open || helpModal.open
     || diffViewer.open || turboModal.open || messageMenu.open || settingsOpen
+    || onboardingOpen
 }
 
 function overlayState(base) {
@@ -2149,6 +2233,15 @@ function drawTurboModal(grid, region) {
 function drawOverlays(grid, regions) {
   overlayRect = null
   dialogHit = null
+  if (onboardingOpen) {
+    const layout = onboardingLayout(grid.width, grid.height, onboardingSelected, {
+      skippedLimitless: shouldRouteLimitlessToGuide(STATE),
+    })
+    onboardingLayoutCurrent = paintOnboarding(grid, layout, {
+      skippedLimitless: shouldRouteLimitlessToGuide(STATE),
+    })
+    return null
+  }
   const region = regions.transcript
   if (!region || region.w <= 0 || region.h <= 0) return null
   if (accountsModal.open) {
@@ -2792,6 +2885,13 @@ function currentSettingsRows(section = SETTINGS_SECTIONS[settingsSection] || "Ge
 
 /** Arrow/Home/End selection for whichever overlay is open. */
 function handleOverlayNamed(name) {
+  if (onboardingOpen) {
+    if (["up", "down", "home", "end"].includes(name)) {
+      onboardingSelected = onboardingStepFromKey(name, onboardingSelected)
+      frame()
+    }
+    return true
+  }
   if (accountsModal.open) { handleAccountsOverlayNamed(name); return true }
   if (turboModal.open) {
     if (["up", "down", "left", "right"].includes(name)) {
@@ -3498,8 +3598,10 @@ function frame() {
   try {
     renderAll(widgets, grid, regions, overlayState(state))
     drawOverlays(grid, regions)
-    paintTurboButton(grid, regions)
-    paintLimitlessTile(grid, regions)
+    if (!onboardingOpen) {
+      paintTurboButton(grid, regions)
+      paintLimitlessTile(grid, regions)
+    }
   } catch (error) {
     renderFailure = error
     const info = paintRenderError(grid, error, width, height, "render")
@@ -3654,6 +3756,21 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
   applyLimitlessRegions(regions)
   const mx = Math.max(0, x - 1)
   const my = Math.max(0, y - 1)
+
+  if (onboardingOpen) {
+    if (button !== 0 || released || motion) return
+    const action = hitTestOnboarding(mx, my, onboardingLayoutCurrent)
+    if (!action) return
+    if (action === "support") openGuide("support")
+    else if (action === "back") onboardingSelected = Math.max(0, onboardingSelected - 1)
+    else if (action === "next") {
+      if (onboardingSelected >= 4) closeOnboarding()
+      else onboardingSelected += 1
+    } else if (action === "skip") closeOnboarding({ skipped: true })
+    else if (action.startsWith("step:")) onboardingSelected = Number(action.slice(5))
+    frame()
+    return
+  }
 
   // Accounts modal has its own hit rects (buttons + rows), independent of
   // overlayRect which other modals share.
@@ -4659,6 +4776,20 @@ function syncSlashDraft() {
 
 function handleChar(ch) {
   const code = ch.charCodeAt(0)
+  if (onboardingOpen) {
+    if (code === 27) { closeOnboarding(); frame(); return }
+    if (ch === "\r" || ch === "\n") {
+      if (onboardingSelected >= 4) closeOnboarding()
+      else { onboardingSelected += 1; frame() }
+      return
+    }
+    if (onboardingSelected === 4 && (ch === "s" || ch === "S")) {
+      closeOnboarding({ skipped: true })
+      frame()
+      return
+    }
+    return
+  }
   if (code === 3) {
     if (anyModalOpen() || permissionPrompt.open || questionPrompt.open) {
       state = setNotice(state, "close the dialog first")
@@ -4992,6 +5123,11 @@ function consumeInput(chunk) {
 
 // Pure helpers stay importable by tests; only a real terminal boots the UI.
 if (!TEST_MODE) {
+  // First-run guide: shown once, then suppressed by state/onboarding.json.
+  if (shouldShowOnboarding(STATE)) {
+    onboardingOpen = true
+    onboardingSelected = 0
+  }
   if (isTTY) {
     process.stdin.setRawMode(true)
     write("\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h\x1b[?2004h\x1b[?25l")

@@ -35,6 +35,7 @@ COMMANDS
   run                Run a one-shot prompt in the isolated instance.
   init               First-run setup wizard (config, service password, model, theme).
   doctor             Check Node/OpenCode/config/plugins/MCP/lock health.
+  guide [page]       Open the guide in the browser (support|limitless|accounts).
   service            Manage the detached service (start|stop|status|restart).
   plugin             List, enable, disable, install or remove plugins.
   session            Export or import a session bundle (md + JSON).
@@ -72,6 +73,9 @@ case "${1:-}" in
   doctor)
     shift
     exec bash "$REPO/bin/stealthcode-doctor" "$@" ;;
+  guide|support)
+    shift
+    exec bash "$REPO/scripts/stealthcode-guide" "${1:-support}" ;;
   init)
     shift
     exec bash "$REPO/bin/stealthcode-init" "$@" ;;
