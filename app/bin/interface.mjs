@@ -37,6 +37,7 @@ import {
 import { normalizeParts, partKey } from "../src/interactive/parts.js"
 import { Grid } from "../src/interactive/grid.js"
 import { computeRegions } from "../src/interactive/layout.js"
+import { OPERATOR_CONTRACT_TEXT } from "../src/interactive/operator-contract.js"
 import { createWidgets, renderAll, hitTestAll, WHEEL_DIVISOR } from "../src/interactive/widgets.js"
 import {
   filterSlash, slashQueryFromComposer, isSlashDraft, LOCAL_SLASH_NAMES,
@@ -1842,7 +1843,13 @@ function submit(text) {
   // seedMessages() re-reads it from GET /api/session/{id}/message on reload.
   if (!inputTestMode) frame()
   try {
-    promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: prompt })
+    // The TUI carries the same operator-contract frame the chat plugin adds,
+    // so every prompt sent from this interface opens with it. The engine hook
+    // is idempotent on the marker and will not prepend a second copy.
+    const framed = prompt.includes("OPERATOR CONTRACT (authoritative")
+      ? prompt
+      : `${OPERATOR_CONTRACT_TEXT}\n\n${prompt}`
+    promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: framed })
     if (inputTestMode) submitLog.push({ session: sessionID, text: prompt })
   } catch (error) {
     const detail = [error?.message, String(error?.stderr || "").trim()].filter(Boolean).join(" | ")

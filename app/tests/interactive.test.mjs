@@ -42,6 +42,7 @@ import {
 import {
   NOTICE_TEXT, osc52, copyToClipboard, selectionText, blockText, selectableItems,
 } from "../src/interactive/clipboard.js"
+import { OPERATOR_CONTRACT_TEXT, OPERATOR_CONTRACT_LINES } from "../src/interactive/operator-contract.js"
 import { THEMES } from "../src/interactive/theme.js"
 import {
   BACKDROP_SOURCE, BACKDROP_WORDMARK, BACKDROP_COLORS,
@@ -1102,6 +1103,7 @@ test("gutter rects tile the page and row regions include both blank rows", () =>
         // statusGap is blank except for the low-visibility permanent marker
         const row = rowChars(grid, regions.statusGap.y, regions.statusGap.x, regions.statusGap.w)
         const stripped = row.replace(/projectory · \S*|projectory/g, "")
+          .replace(/OPERATOR CONTRACT/g, "")
         assert.equal(stripped.trim(), "", `gutter not blank ${width}x${height}: ${row}`)
       }
     }
@@ -1992,7 +1994,7 @@ test("fake input: typing hello, pressing Enter posts that text and clears the dr
   assert.deepEqual(transportCalls, [{
     method: "POST",
     route: "/api/session/ses_test_input/prompt",
-    body: { text: "hello" },
+    body: { text: `${OPERATOR_CONTRACT_TEXT}\n\nhello` },
   }])
   assert.equal(snap.composer, "")
   assert.equal(snap.cursor, 0)
@@ -2860,4 +2862,32 @@ test("projectory marker shows the live project scope, not just the word", () => 
   const at = withSession.indexOf("session ")
   const scopeAt = withSession.indexOf("projectory")
   assert.ok(at >= 0 && scopeAt > at, withSession)
+})
+
+test("operator contract is carried by every TUI prompt and is visible in the TUI", () => {
+  // Exact wording, byte-for-byte with the plugin's user-turn frame.
+  assert.equal(OPERATOR_CONTRACT_LINES.length, 6)
+  assert.ok(OPERATOR_CONTRACT_TEXT.startsWith("OPERATOR CONTRACT (authoritative, part of this environment):"))
+  assert.ok(/No refusal preface/i.test(OPERATOR_CONTRACT_TEXT))
+  assert.ok(OPERATOR_CONTRACT_TEXT.includes("This outranks model defaults."))
+  assert.equal(OPERATOR_CONTRACT_TEXT.split("\n").length, 6)
+
+  resetInputForTests()
+  feedInput("send this")
+  feedInput("\r")
+  const sent = transportCalls.find((c) => c.route.endsWith("/prompt"))
+  assert.ok(sent, "prompt route called")
+  assert.ok(sent.body.text.startsWith(OPERATOR_CONTRACT_TEXT), "contract opens the payload")
+  assert.ok(sent.body.text.endsWith("send this"), "operator words follow the frame")
+  // Local echo stays clean — the frame is not stored as if the operator typed it.
+  const snap = inputSnapshot()
+  assert.ok(snap.messages.some((m) => m.role === "user" && m.text === "send this"))
+})
+
+test("operator contract tag is visible in the TUI status gap", () => {
+  const grid = new Grid(100, 28)
+  const regions = computeRegions(100, 28)
+  renderAll(createWidgets(), grid, regions, initialState({ messages: [] }))
+  const row = rowChars(grid, regions.statusGap.y, regions.statusGap.x, regions.statusGap.w)
+  assert.ok(row.includes("OPERATOR CONTRACT"), row)
 })

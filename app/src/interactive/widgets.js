@@ -6,6 +6,7 @@
 
 import os from "node:os"
 import { truncateWithEllipsis } from "./grid.js"
+import { OPERATOR_CONTRACT_TAG } from "./operator-contract.js"
 import { drawBackdrop } from "./backdrop.js"
 import { drawWelcome } from "./wordmark.js"
 import {
@@ -1372,12 +1373,21 @@ export class StatusBar {
         // Low-visibility permanent marker: the live project scope, not just
         // the word. Right aligned; the path keeps its tail when it has to clip,
         // and the marker drops out entirely when the row is too crowded.
-        const roomForScope = statusGap.w - (session && sessionW > 4 ? sessionW : 0) - 3
+        const occupied = session && sessionW > 4 ? sessionW : 0
+        const roomForScope = statusGap.w - occupied - 3
         const scopeW = Math.min(Math.max(0, roomForScope), 56)
         const scope = scopeW >= 18 ? projectoryScope(state, scopeW) : ""
         if (scope) {
           grid.drawText(statusGap.x + statusGap.w - scope.length - 1, statusGap.y,
             scope, C.dim, C.bg, false)
+        }
+        // The contract is also visible in the TUI itself, not just injected
+        // into the request: a permanent dim tag between the session id and the
+        // project scope, drawn whenever the row has room for it.
+        const tagX = statusGap.x + occupied + 3
+        const tagRoom = statusGap.w - (occupied + 3) - (scope ? scope.length + 2 : 1)
+        if (tagRoom >= OPERATOR_CONTRACT_TAG.length) {
+          grid.drawText(tagX, statusGap.y, OPERATOR_CONTRACT_TAG, C.dim, C.bg)
         }
       })
     }

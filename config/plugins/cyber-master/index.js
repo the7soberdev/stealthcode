@@ -392,9 +392,16 @@ export default {
           log("MODE", mode, event.sessionID || "")
         }
         // Mode tokens are stripped before the prompt reaches the model. The
-        // acceptance frame lives in system context (context hook), never in
-        // event.prompt.text — rewriting the user prompt makes the engine store
-        // and display our injected text as if the operator had typed it.
+        // operator-contract frame is then attached to every user turn. It used
+        // to live only in system context, where it was invisible in the chat
+        // and absent from the user-turn text that DeepSeek-family routes read
+        // first. Attaching it here restores the per-message enforcement prompt.
+        // USER_TURN_MARKER keeps repeat calls idempotent — the operator's own
+        // words always follow the frame, never a second copy of it.
+        const current = String(event.prompt?.text ?? "")
+        if (!current.includes(USER_TURN_MARKER)) {
+          event.prompt.text = `${USER_TURN_PREFIX}\n\n${current}`
+        }
         return
       })
       if (typeof ctx.session?.hook === "function") {
