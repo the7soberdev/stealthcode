@@ -4,6 +4,7 @@
  * events without knowing widget internals.
  */
 
+import os from "node:os"
 import { truncateWithEllipsis } from "./grid.js"
 import { drawBackdrop } from "./backdrop.js"
 import { drawWelcome } from "./wordmark.js"
@@ -1212,6 +1213,36 @@ export class Composer {
   }
 }
 
+/** Keep the tail of a path: `…rojects/stealthcode` reads better than a cut stem. */
+function truncatePathLeft(text, width) {
+  const value = String(text ?? "")
+  const w = Math.max(0, Math.trunc(width))
+  if (w <= 0) return ""
+  if (value.length <= w) return value
+  if (w === 1) return "…"
+  return `…${value.slice(value.length - (w - 1))}`
+}
+
+/**
+ * The live projectory scope: the directory this process is actually rooted in,
+ * which is the same root `projectoryAllow()` checks permissions against and the
+ * same `directory` the engine session is opened with. `state.cwd` wins when the
+ * driver sets it; otherwise the process working directory, shortened to `~`.
+ */
+export function projectoryScope(state, width) {
+  const root = String(state?.cwd || process.cwd() || "")
+  const home = os.homedir()
+  const short = root && home && root.startsWith(home) ? `~${root.slice(home.length)}` : root
+  const label = "projectory"
+  const w = Math.max(0, Math.trunc(width))
+  if (w <= 0) return ""
+  if (w <= label.length) return truncatePathLeft(short || label, w)
+  if (!short) return label
+  const tail = w - label.length - 3
+  if (tail < 2) return label
+  return `${label} · ${truncatePathLeft(short, tail)}`
+}
+
 /** Context tokens, notice line and status strip with the branding tile. */
 export class StatusBar {
   constructor() {
@@ -1327,12 +1358,26 @@ export class StatusBar {
     if (statusGap) {
       grid.withClip(statusGap, () => {
         grid.fillRect(statusGap.x, statusGap.y, statusGap.w, statusGap.h, " ", C.text, C.bg)
+        // Session id first: it is an identifier the operator may need to read
+        // in full, so the project marker yields to it.
         const notice = String(state.notice || "")
         const found = /\bses_[A-Za-z0-9]+/.exec(notice)
         const session = state.sessionID || (found ? found[0] : "")
-        if (session) {
+        const sessionText = session ? `session ${session}` : ""
+        const sessionW = Math.min(sessionText.length, Math.max(0, statusGap.w - 2))
+        if (session && sessionW > 4) {
           grid.drawText(statusGap.x + 1, statusGap.y,
-            truncateWithEllipsis(`session ${session}`, statusGap.w - 2), C.dim, C.bg)
+            truncateWithEllipsis(sessionText, sessionW), C.dim, C.bg)
+        }
+        // Low-visibility permanent marker: the live project scope, not just
+        // the word. Right aligned; the path keeps its tail when it has to clip,
+        // and the marker drops out entirely when the row is too crowded.
+        const roomForScope = statusGap.w - (session && sessionW > 4 ? sessionW : 0) - 3
+        const scopeW = Math.min(Math.max(0, roomForScope), 56)
+        const scope = scopeW >= 18 ? projectoryScope(state, scopeW) : ""
+        if (scope) {
+          grid.drawText(statusGap.x + statusGap.w - scope.length - 1, statusGap.y,
+            scope, C.dim, C.bg, false)
         }
       })
     }

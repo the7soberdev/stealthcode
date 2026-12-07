@@ -1101,7 +1101,7 @@ test("gutter rects tile the page and row regions include both blank rows", () =>
       {
         // statusGap is blank except for the low-visibility permanent marker
         const row = rowChars(grid, regions.statusGap.y, regions.statusGap.x, regions.statusGap.w)
-        const stripped = row.replace(/projectory/g, "")
+        const stripped = row.replace(/projectory · \S*|projectory/g, "")
         assert.equal(stripped.trim(), "", `gutter not blank ${width}x${height}: ${row}`)
       }
     }
@@ -1641,7 +1641,14 @@ test("100x32 frame has a solid transcript, lighter panel, and #15141b composer",
 
   const blankGrid = new Grid(100, 32)
   renderAll(createWidgets(), blankGrid, regions, initialState())
-  assert.equal(blankGrid.lines().join("\n").includes(BACKDROP_WORDMARK), false)
+  // The backdrop wordmark is not painted in the transcript. Scope the check to
+  // the transcript: the project marker on the status gap legitimately carries
+  // the working directory, whose name may contain the wordmark.
+  const transcriptText = []
+  for (let y = regions.transcript.y; y < regions.transcript.y + regions.transcript.h; y += 1) {
+    transcriptText.push(rowChars(blankGrid, y, regions.transcript.x, regions.transcript.w))
+  }
+  assert.equal(transcriptText.join("\n").includes(BACKDROP_WORDMARK), false)
   for (let y = regions.transcript.y; y < regions.transcript.y + regions.transcript.h; y += 1) {
     for (let x = regions.transcript.x; x < regions.transcript.x + regions.transcript.w; x += 1) {
       assert.equal(blankGrid.get(x, y)?.bg, C.bg, `transcript bg at ${x},${y}`)
@@ -2819,4 +2826,38 @@ test("background watermark survives every layout mode and theme", () => {
   const open = backdropPlacementKey(computeRegions(100, 28).transcript)
   assert.notEqual(hidden, open)
   assert.equal(backdropPlacementKey(computeRegions(100, 28).transcript), open)
+})
+
+test("projectory marker shows the live project scope, not just the word", () => {
+  const home = os.homedir()
+  const shorten = (p) => (p.startsWith(home) ? `~${p.slice(home.length)}` : p)
+  const readGap = (state, w = 100, h = 28) => {
+    const grid = new Grid(w, h)
+    const regions = computeRegions(w, h)
+    renderAll(createWidgets(), grid, regions, state)
+    const g = regions.statusGap
+    return rowChars(grid, g.y, g.x, g.w)
+  }
+
+  // Default: the process working directory, home-shortened.
+  const row = readGap(initialState({ messages: [] }))
+  assert.ok(row.includes(`projectory · ${shorten(process.cwd())}`), row)
+
+  // A driver-provided cwd wins, and the marker follows it live.
+  const pinned = readGap({ ...initialState({ messages: [] }), cwd: "/tmp/live-project" })
+  assert.ok(pinned.includes("projectory · /tmp/live-project"), pinned)
+
+  // Narrow terminals keep the label and clip the path from the left, keeping
+  // the tail (the project name) rather than the root.
+  const longCwd = "/tmp/live-project-with-a-rather-long-name/nested"
+  const narrow = readGap({ ...initialState({ messages: [] }), cwd: longCwd }, 40, 12)
+  assert.ok(narrow.includes("projectory · "), narrow)
+  assert.ok(narrow.includes("…"), narrow)
+  assert.ok(narrow.includes("nested"), narrow)
+
+  // The session marker never collides with the scope.
+  const withSession = readGap({ ...initialState({ messages: [] }), sessionID: "ses_abcdef0123456789" })
+  const at = withSession.indexOf("session ")
+  const scopeAt = withSession.indexOf("projectory")
+  assert.ok(at >= 0 && scopeAt > at, withSession)
 })
