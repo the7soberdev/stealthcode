@@ -6,6 +6,7 @@
 
 import { truncateWithEllipsis } from "./grid.js"
 import { drawBackdrop } from "./backdrop.js"
+import { drawWelcome } from "./wordmark.js"
 import {
   filterSlash, renderSlashMenu, slashQueryFromComposer, isSlashDraft,
 } from "./slash.js"
@@ -270,9 +271,12 @@ export class TabBar {
           : tab.permission ? "! "
             : tab.question ? "? "
               : tab.unread ? "• " : ""
-        // Active tab: raised graphite tile with warm brass left rail and bright text.
-        const fg = active ? C.text : C.muted
-        const bg = active ? C.high : C.bg
+        // Active tab: raised graphite tile with warm brass left rail and bright
+        // text. Claude skin drops the tile: borderless tabs, terracotta label
+        // and rail, hairline separators.
+        const claudeTabs = C.id === "claude-code"
+        const fg = active ? (claudeTabs ? (C.warmBright ?? C.warm) : C.text) : C.muted
+        const bg = active && !claudeTabs ? C.high : C.bg
         const warm = C.warm ?? C.warning
         const rawLabel = `${tab.pinned ? "* " : ""}${prefix}${slot.name}`
         const closeW = active && slot.w >= 10 ? 4 : 0
@@ -390,7 +394,88 @@ function pushReasoningRows(rows, block, width, state) {
   }
 }
 
+/**
+ * Claude Code tool stream: a `●` status bullet on the call line and `⎿`
+ * connectors for the indented input/output lines. No card frame, no
+ * `completed in …` footer — the bullet's colour carries the state.
+ */
+function pushClaudeToolRows(rows, block, width, state) {
+  const id = blockIdOf(block)
+  const name = String(block.name ?? "tool")
+  const status = String(block.status ?? "completed")
+  const selectId = blockSelectId(block)
+  const selected = state.selectedBlockId === id || state.selection?.id === selectId
+  const collapsed = block.collapsed === true
+  const liveElapsed = status === "running" && block.startedAt
+    ? Math.max(0, Date.now() - Number(block.startedAt))
+    : (Number(block.elapsed) || 0)
+  const bulletColor = status === "error" ? C.error
+    : status === "running" ? (C.warmBright ?? C.warm ?? C.warning)
+      : C.success
+  // Claude's bullet is steady; it reads as "live" by alternating ● / ◉.
+  const bullet = status === "running"
+    ? (Math.floor(liveElapsed / 400) % 2 === 0 ? "●" : "◉")
+    : "●"
+  const head = truncate(`${selected ? "▸ " : "  "}${bullet} ${name}`, width)
+  rows.push({
+    kind: "tool-head", blockId: id, blockKind: "tool", selected, selectId,
+    segments: [
+      { text: head.slice(0, 2), fg: C.dim, bold: selected },
+      { text: head.slice(2, 3), fg: bulletColor, bold: selected },
+      { text: head.slice(3), fg: C.text, bold: selected },
+    ],
+  })
+  if (collapsed) return
+
+  const indent = "    ⎿ "
+  const bodyWidth = Math.max(1, width - indent.length - 2)
+  const inputLine = formatToolInput(block, bodyWidth)
+  pushWrapped(rows, [{ text: inputLine, fg: C.muted }], bodyWidth,
+    (segments, continuation) => ({
+      kind: "tool-body", blockId: id, blockKind: "tool", selected, selectId, continuation,
+      segments: [{ text: continuation ? "      " : indent, fg: C.dim }, ...segments],
+    }))
+
+  const oldStr = block.input?.oldString ?? block.input?.old_string
+  const newStr = block.input?.newString ?? block.input?.new_string
+  if ((name === "edit" || name === "patch") && (typeof oldStr === "string" || typeof newStr === "string")) {
+    const delLines = String(oldStr ?? "").split(/\r?\n/).slice(0, 4)
+    const addLines = String(newStr ?? "").split(/\r?\n/).slice(0, 4)
+    for (const l of delLines) {
+      if (!l && delLines.length === 1) continue
+      pushWrapped(rows, [{ text: `- ${l}`, fg: C.diffDel ?? C.error }], Math.max(1, width - 8),
+        (segments, continuation) => ({
+          kind: "tool-diff-del", blockId: id, blockKind: "tool", selected, selectId, continuation,
+          segments: [{ text: "      ", fg: C.dim }, ...segments],
+        }))
+    }
+    for (const l of addLines) {
+      if (!l && addLines.length === 1) continue
+      pushWrapped(rows, [{ text: `+ ${l}`, fg: C.diffAdd ?? C.success }], Math.max(1, width - 8),
+        (segments, continuation) => ({
+          kind: "tool-diff-add", blockId: id, blockKind: "tool", selected, selectId, continuation,
+          segments: [{ text: "      ", fg: C.dim }, ...segments],
+        }))
+    }
+  }
+
+  const outLines = String(block.output ?? "")
+    .split(/\r?\n/).map((line) => line.trim()).filter(Boolean).slice(0, 3)
+  if (outLines.length) {
+    outLines[0] = formatToolOutput(block, bodyWidth)
+    const outFg = toolOutputColor(block)
+    for (const line of outLines) {
+      pushWrapped(rows, [{ text: line, fg: outFg }], bodyWidth,
+        (segments, continuation) => ({
+          kind: "tool-output", blockId: id, blockKind: "tool", selected, selectId, continuation,
+          segments: [{ text: continuation ? "      " : indent, fg: C.dim }, ...segments],
+        }))
+    }
+  }
+}
+
 function pushToolRows(rows, block, width, state) {
+  if (C.id === "claude-code") return pushClaudeToolRows(rows, block, width, state)
   const id = blockIdOf(block)
   const name = String(block.name ?? "tool")
   const status = String(block.status ?? "completed")
@@ -554,7 +639,7 @@ export class Transcript {
   buildRows(state, contentWidth) {
     const rows = []
     const messages = Array.isArray(state.messages) ? state.messages : []
-    if (!messages.length && !(state.blocks || []).length) {
+    if (!messages.length && !(state.blocks || []).length && C.id !== "claude-code") {
       rows.push({ kind: "placeholder", segments: [{ text: "[no messages in this session]", fg: C.dim }] })
     }
     for (let messageIndex = 0; messageIndex < messages.length; messageIndex += 1) {
@@ -613,11 +698,12 @@ export class Transcript {
     const viewport = Math.max(1, region.h - this.bannerRows)
     // Under kitty the real PNG is placed behind this region, so cells stay at
     // the default (transparent) background. Non-kitty terminals keep the
-    // deterministic ANSI watermark and its dim opaque surface.
-    const native = state.nativeBackdrop === true
+    // deterministic ANSI watermark and its dim opaque surface. The Claude skin
+    // owns a corner block wordmark instead, so it never paints a backdrop.
+    const native = state.nativeBackdrop === true && C.id !== "claude-code"
     grid.withClip(region, () => {
       grid.fillRect(region.x, region.y, region.w, region.h, " ", C.text, native ? null : C.bg)
-      if (!native) drawBackdrop(grid, region)
+      if (!native && C.id !== "claude-code") drawBackdrop(grid, region)
       const rows = this.buildRows(state, contentW)
       this.rows = rows
       this.blockRows = new Map()
@@ -636,7 +722,15 @@ export class Transcript {
         const row = visible[i]
         const y = region.y + this.bannerRows + i
         const selected = !!row.selected || (!!row.selectId && state.selection?.id === row.selectId)
-        if (row.kind === "user") {
+        if (row.kind === "user" && C.id === "claude-code") {
+          // Claude Code prompt echo: `> text`, no filled slab, terracotta caret.
+          const bg = selected ? C.high : (native ? null : C.bg)
+          if (selected) grid.fillRect(region.x, y, contentW, 1, " ", C.text, bg)
+          const textX = region.x + 3
+          if (!row.continuation) grid.set(region.x + 1, y, ">", C.warm ?? C.warning, bg, true)
+          grid.drawWrapped(textX, y, Math.max(0, contentW - 3), row.segments || [],
+            { fg: C.text, bg })
+        } else if (row.kind === "user") {
           const bg = selected ? C.max : C.high
           grid.fillRect(region.x + 1, y, contentW, 1, " ", C.text, bg)
           const textX = region.x + 2
@@ -966,10 +1060,14 @@ export class Composer {
 
   /** Remember the measurements from the last paint for the key handlers. */
   measure(region) {
-    const room = Math.max(1, (region?.w ?? 80) - 2)
+    // Claude skin: rounded box, `│ > text │`, so two border columns and the
+    // two-cell `> ` prompt come out of the usable width, and the last row is
+    // the bottom border rather than a hint row.
+    const claude = C.id === "claude-code"
+    const room = Math.max(1, (region?.w ?? 80) - (claude ? 5 : 2))
     const hintY = (region?.y ?? 0) + (region?.h ?? 3) - 1
     this.innerWidth = room
-    this.visibleRows = Math.max(1, hintY - (region?.y ?? 0))
+    this.visibleRows = Math.max(1, hintY - (region?.y ?? 0) - (claude ? 1 : 0))
     const maxScroll = Math.max(0, this.wrapRows.length - this.visibleRows)
     this.scroll = Math.max(0, Math.min(maxScroll, Math.trunc(this.scroll) || 0))
     return { pad: (region?.x ?? 0) + 1, room, hintY }
@@ -979,7 +1077,8 @@ export class Composer {
     this.rect = region
     const text = String(state.composer ?? "")
     const caret = Math.max(0, Math.min(text.length, Math.trunc(state.cursor ?? text.length)))
-    this.wrapRows = wrapComposerText(text, Math.max(1, (region?.w ?? 80) - 2))
+    const claude = C.id === "claude-code"
+    this.wrapRows = wrapComposerText(text, Math.max(1, (region?.w ?? 80) - (claude ? 5 : 2)))
     const { pad, room, hintY } = this.measure(region)
     const cell = composerCaretCell(this.wrapRows, caret)
     this.cursorRow = cell.row
@@ -993,6 +1092,10 @@ export class Composer {
     this.lastCursor = caret
     this.overflow = Math.max(0, this.wrapRows.length - this.visibleRows)
 
+    if (claude) {
+      this.renderClaudeBox(grid, region, state, text, cell)
+      return
+    }
     grid.withClip(region, () => {
       grid.fillRect(region.x, region.y, region.w, region.h, " ", C.text, C.raised)
       for (let y = region.y; y < region.y + region.h; y += 1) {
@@ -1016,6 +1119,51 @@ export class Composer {
       if (right) {
         grid.drawText(pad + fields.start, hintY,
           truncateWithEllipsis(right, fields.rightW), C.dim, C.raised)
+      }
+    })
+  }
+
+  /**
+   * Claude Code prompt: a single rounded box, `│ > text │`, no filled slab.
+   * The border is the quiet #4A4945 hairline; the `>` prompt and caret carry
+   * the terracotta accent.
+   */
+  renderClaudeBox(grid, region, state, text, cell) {
+    const x = region.x
+    const y = region.y
+    const w = Math.max(4, region.w)
+    const h = Math.max(3, region.h)
+    const contentTop = y + 1
+    const contentBottom = y + h - 2
+    const room = Math.max(1, w - 5)
+    const pad = x + 4
+    const accent = state.shellMode ? C.warning : (C.warmBright ?? C.warm ?? C.warning)
+    const frame = C.inputBorder ?? C.border
+    grid.withClip(region, () => {
+      grid.fillRect(x, y, w, h, " ", C.text, C.bg)
+      grid.set(x, y, "╭", frame, C.bg)
+      grid.set(x + w - 1, y, "╮", frame, C.bg)
+      grid.set(x, y + h - 1, "╰", frame, C.bg)
+      grid.set(x + w - 1, y + h - 1, "╯", frame, C.bg)
+      for (let cx = x + 1; cx < x + w - 1; cx += 1) {
+        grid.set(cx, y, "─", frame, C.bg)
+        grid.set(cx, y + h - 1, "─", frame, C.bg)
+      }
+      for (let cy = contentTop; cy <= contentBottom; cy += 1) {
+        grid.set(x, cy, "│", frame, C.bg)
+        grid.set(x + w - 1, cy, "│", frame, C.bg)
+      }
+      grid.set(x + 2, contentTop, ">", accent, C.bg, true)
+      for (let i = 0; i < this.visibleRows && i + this.scroll < this.wrapRows.length; i += 1) {
+        const row = this.wrapRows[i + this.scroll]
+        grid.drawText(pad, contentTop + i, truncateWithEllipsis(row.text, room), C.text, C.bg)
+      }
+      const caretY = contentTop + cell.row - this.scroll
+      if (caretY >= contentTop && caretY <= contentBottom) {
+        grid.set(pad + Math.min(cell.col, room - 1), caretY, "▮", accent, C.bg, true)
+      }
+      if (this.overflow > 0) {
+        grid.drawText(x + w - 10, y, truncateWithEllipsis(`↑ ${this.overflow}`, 8), C.dim, C.bg)
       }
     })
   }
@@ -1074,7 +1222,23 @@ export class StatusBar {
     const { metadata, footer, status, statusGap } = regions
     const badge = `${STEALTHCODE_BADGE.glyph} ${STEALTHCODE_BADGE.text}`
 
-    grid.withClip(metadata, () => {
+    if (C.id === "claude-code") {
+      // Claude Code hint line under the prompt box: quiet, borderless, with the
+      // active model in terracotta on the right.
+      grid.withClip(metadata, () => {
+        grid.fillRect(metadata.x, metadata.y, metadata.w, 1, " ", C.text, C.bg)
+        const start = metadata.x + 1
+        const available = Math.max(0, metadata.w - 2)
+        const model = activeModelLabel(state)
+        const rate = tokenRateForState(state)
+        const left = state.notice || "? for shortcuts · /help for commands"
+        const right = `${state.agent || "Build"} auto · ${model} · ${rate}`
+        const fields = splitFields(available, left.length, right.length, 2)
+        grid.drawText(start, metadata.y, truncateWithEllipsis(left, fields.leftW), C.dim, C.bg)
+        grid.drawText(start + fields.start, metadata.y,
+          truncateWithEllipsis(right, fields.rightW), C.muted, C.bg)
+      })
+    } else grid.withClip(metadata, () => {
       grid.fillRect(metadata.x, metadata.y, metadata.w, 1, " ", C.text, C.bg)
       const start = metadata.x + 1
       const available = Math.max(0, metadata.w - 2)
@@ -1123,8 +1287,9 @@ export class StatusBar {
         C.dim, C.bg)
     })
 
+    const claudeStatus = C.id === "claude-code"
     grid.withClip(status, () => {
-      grid.fillRect(status.x, status.y, status.w, 1, " ", C.text, C.raised)
+      grid.fillRect(status.x, status.y, status.w, 1, " ", C.text, claudeStatus ? C.bg : C.raised)
       const runningTool = (state.blocks || []).find((b) => b?.kind === "tool" && b.status === "running")
       const isBusy = Boolean(state.thinking?.active || runningTool)
       const busyElapsed = state.thinking?.active ? (state.thinking.elapsedMs || 0) : (runningTool?.startedAt ? Math.max(0, Date.now() - runningTool.startedAt) : 0)
@@ -1133,9 +1298,9 @@ export class StatusBar {
         { text: "✓ Server", fg: state.status.server ? C.success : C.dim },
         { text: "◉ UI", fg: state.status.ui ? warm : C.dim },
         ...(isBusy ? [{ text: `${frameAt(busyElapsed)} Loading`, fg: C.warning }] : []),
-        { text: "Theme", fg: state.status.theme ? warm : C.muted },
-        { text: "Tools", fg: state.status.tools ? warm : C.muted },
-        { text: "Experiments", fg: state.status.experiments ? warm : C.muted },
+        { text: "Theme", fg: state.status.theme ? warm : (claudeStatus ? C.dim : C.muted) },
+        { text: "Tools", fg: state.status.tools ? warm : (claudeStatus ? C.dim : C.muted) },
+        { text: "Experiments", fg: state.status.experiments ? warm : (claudeStatus ? C.dim : C.muted) },
       ]
       const left = items.map((item) => item.text).join("  ")
       const fields = splitFields(status.w - 2, left.length, badge.length)
@@ -1147,14 +1312,14 @@ export class StatusBar {
         const room = fields.leftW - used
         if (room <= 0) break
         const piece = truncateWithEllipsis(item.text, Math.min(item.text.length, room))
-        grid.drawText(x, status.y, piece, item.fg, C.raised)
+        grid.drawText(x, status.y, piece, item.fg, claudeStatus ? C.bg : C.raised)
         this.statusSlots.push({ x, w: piece.length, name: item.text })
         x += piece.length + 2
         used += piece.length + 2
         if (piece.length < item.text.length) break
       }
       grid.drawText(start + fields.start, status.y, truncateWithEllipsis(badge, fields.rightW),
-        C.text, C.raised, true)
+        claudeStatus ? warm : C.text, claudeStatus ? C.bg : C.raised, true)
     })
 
     // The blank row above the status strip doubles as the session line when
@@ -1315,11 +1480,45 @@ export function createWidgets() {
 /** Render every widget in one frame. Returns widgets for hit-testing. */
 export function renderAll(widgets, grid, regions, state) {
   C = resolveTheme(state)
+  const claudeSkin = C.id === "claude-code"
   grid.fillRect(0, 0, grid.width, grid.height, " ", C.text, C.bg)
   // The non-native watermark is painted once inside transcript.render(), after
   // its opaque fill; painting it here too double-dimmed every frame.
-  widgets.tabBar.render(grid, regions.tabBar, state)
+  if (claudeSkin && regions.tabBar && regions.tabBar.w > 14) {
+    // Claude Code clone skin: StealthCode brand on the tab bar, rounded
+    // transcript frame, Claude-style footer. Branding says StealthCode,
+    // never Claude Code.
+    const brandW = 13
+    grid.fillRect(regions.tabBar.x, regions.tabBar.y, regions.tabBar.w, regions.tabBar.h, " ", C.text, C.bg)
+    grid.drawText(regions.tabBar.x, regions.tabBar.y, "StealthCode", C.warm ?? C.warning, C.bg, true)
+    widgets.tabBar.render(grid, { ...regions.tabBar, x: regions.tabBar.x + brandW, w: regions.tabBar.w - brandW }, state)
+    // repaint brand cells in case the tab bar filled inside its region
+    grid.drawText(regions.tabBar.x, regions.tabBar.y, "StealthCode", C.warm ?? C.warning, C.bg, true)
+  } else {
+    widgets.tabBar.render(grid, regions.tabBar, state)
+  }
   widgets.transcript.render(grid, regions.transcript, state)
+  if (claudeSkin && regions.transcript && regions.transcript.w > 4 && regions.transcript.h > 4) {
+    const r = regions.transcript
+    const welcome = !(Array.isArray(state.messages) ? state.messages : []).length
+      && !(state.blocks || []).length
+    if (welcome) {
+      // Claude Code lockup: block "STEALTH" stacked over "CODE", pinned to the
+      // top-left corner of the transcript, plus the rounded welcome box.
+      drawWelcome(grid, r, {
+        fg: C.warm ?? C.warning,
+        fg2: C.warmBright ?? C.warm ?? C.warning,
+        shadow: C.warmDim ?? C.warning,
+        border: C.border,
+        text: C.text,
+        dim: C.dim,
+        bg: C.bg,
+        cwd: state.cwd || process.cwd(),
+      })
+    }
+    // No frame around the transcript: Claude Code runs the conversation
+    // straight on the background, with the prompt box as the only chrome.
+  }
   if (regions.divider) {
     grid.fillRect(regions.divider.x, regions.divider.y, 1, regions.divider.h, "│", C.border, C.bg)
   }

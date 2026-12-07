@@ -4,6 +4,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 import fs from "node:fs"
+import os from "node:os"
 
 // interface.mjs boots the TUI on import; the env flag keeps only its pure
 // context helpers available to these tests.
@@ -11,7 +12,7 @@ process.env.STEALTHCODE_TEST = "1"
 const {
   compactToken, contextPercent, tokenTotal, contextTokensFromEntries,
   assistantTokensFromMessages, contextWindowFor, buildContext,
-  backdropImageWanted, backdropInfo,
+  backdropImageWanted, backdropInfo, backdropPlacementKey,
   resetInputForTests, inputSnapshot, feedInput, transportCalls,
   renderFrameForTests, injectModelsForTests, expireCopyNotice, COPY_NOTICE_MS,
   injectQuestionForTests, detachSessionRuntimeForTests, quitRequestsForTests,
@@ -41,6 +42,7 @@ import {
 import {
   NOTICE_TEXT, osc52, copyToClipboard, selectionText, blockText, selectableItems,
 } from "../src/interactive/clipboard.js"
+import { THEMES } from "../src/interactive/theme.js"
 import {
   BACKDROP_SOURCE, BACKDROP_WORDMARK, BACKDROP_COLORS,
   BACKDROP_ART_WIDTH, BACKDROP_ART_HEIGHT, BACKDROP_ART_GLYPHS, BACKDROP_ART_COLORS,
@@ -226,11 +228,11 @@ test("reducers are pure against deep-frozen state", () => {
 
 // --- slash commands -------------------------------------------------------
 
-test("slash registry has 39 commands and filters deterministically", () => {
-  assert.equal(SLASH_COMMANDS.length, 39)
-  assert.equal(new Set(SLASH_COMMANDS.map((c) => c.name)).size, 39)
+test("slash registry has 44 commands and filters deterministically", () => {
+  assert.equal(SLASH_COMMANDS.length, 44)
+  assert.equal(new Set(SLASH_COMMANDS.map((c) => c.name)).size, 44)
   assert.equal(SLASH_COMMANDS.filter((c) => c.source === "stealthcode").length, 13)
-  assert.equal(SLASH_COMMANDS.filter((c) => c.source === "builtin").length, 26)
+  assert.equal(SLASH_COMMANDS.filter((c) => c.source === "builtin").length, 31)
   assert.equal(filterSlash("")[0].name, "arsenal")
   assert.ok(filterSlash("loop").some((c) => c.name === "loop-stop"))
   assert.ok(filterSlash("/red").some((c) => c.name === "red"))
@@ -242,8 +244,10 @@ test("slash registry has 39 commands and filters deterministically", () => {
 const EXPECTED_SLASH_NAMES = Object.freeze([
   // 13 repo commands from config/commands/
   "arsenal", "blue", "cyber", "cyber-off", "ctf", "builder", "writer", "loop", "loop-stop", "purple", "red", "re", "restart",
-  // 26 OpenCode + custom built-ins
-  "help", "profile", "ask", "settings", "models", "mode", "agents", "commands", "clear", "compact", "export", "share", "init",
+  // 31 OpenCode + custom built-ins
+  "help", "profile", "ask", "settings", "models", "mode",
+  "accounts", "permissions", "permissions: projectory", "projectory", "errors",
+  "agents", "commands", "clear", "compact", "export", "share", "init",
   "review", "diff", "tui", "theme", "plugins", "mcp", "session", "new", "rename",
   "unshare", "undo", "redo", "effort",
 ])
@@ -256,14 +260,14 @@ function slashState(draft, selected = 0) {
   })
 }
 
-test("slash popup covers all 39 commands and opens on a bare / draft", () => {
+test("slash popup covers all 44 commands and opens on a bare / draft", () => {
   const regions = computeRegions(100, 24)
   const grid = new Grid(100, 24)
   const widgets = renderAll(createWidgets(), grid, regions, slashState("/"))
   const overlay = widgets.slashOverlay
 
   assert.deepEqual(SLASH_COMMANDS.map((command) => command.name), [...EXPECTED_SLASH_NAMES])
-  assert.equal(overlay.commands.length, 39)
+  assert.equal(overlay.commands.length, 44)
   assert.deepEqual(SLASH_COMMANDS.filter((c) => c.source === "stealthcode").map((c) => c.name),
     EXPECTED_SLASH_NAMES.slice(0, 13))
   assert.deepEqual(SLASH_COMMANDS.filter((c) => c.source === "builtin").map((c) => c.name),
@@ -307,7 +311,7 @@ test("/mod filters toward models and up/down move the popup selection", () => {
   state = widgets.slashOverlay.handleKey("up", state)
   assert.equal(state.slash.selected, 0)
   state = widgets.slashOverlay.handleKey("end", state)
-  assert.equal(state.slash.selected, 38)
+  assert.equal(state.slash.selected, 43)
   state = widgets.slashOverlay.handleKey("home", state)
   assert.equal(state.slash.selected, 0)
 
@@ -358,7 +362,8 @@ test("slash popup stays inside the transcript at small and large sizes", () => {
 
 test("locally handled slash commands are exactly the UI-only set", () => {
   assert.deepEqual([...LOCAL_SLASH_NAMES].sort(), [
-    "agents", "ask", "clear", "commands", "effort", "help", "mcp", "mode", "models", "new", "profile", "session", "settings", "theme",
+    "accounts", "agents", "ask", "clear", "commands", "effort", "errors", "help", "mcp", "mode", "models", "new",
+    "permissions", "permissions: projectory", "profile", "projectory", "session", "settings", "theme",
   ])
   for (const name of ["arsenal", "loop", "restart", "compact", "export", "diff", "rename", "undo"]) {
     assert.equal(LOCAL_SLASH_NAMES.includes(name), false, `${name} must stay an engine prompt`)
@@ -1089,9 +1094,15 @@ test("gutter rects tile the page and row regions include both blank rows", () =>
       // the gap rows are blank inside the page, including at tiny heights
       const grid = new Grid(width, height)
       renderAll(createWidgets(), grid, regions, initialState())
-      for (const gap of [regions.composerGap, regions.statusGap]) {
-        const row = rowChars(grid, gap.y, gap.x, gap.w)
+      {
+        const row = rowChars(grid, regions.composerGap.y, regions.composerGap.x, regions.composerGap.w)
         assert.equal(row.trim(), "", `gutter not blank ${width}x${height}: ${row}`)
+      }
+      {
+        // statusGap is blank except for the low-visibility permanent marker
+        const row = rowChars(grid, regions.statusGap.y, regions.statusGap.x, regions.statusGap.w)
+        const stripped = row.replace(/projectory/g, "")
+        assert.equal(stripped.trim(), "", `gutter not blank ${width}x${height}: ${row}`)
       }
     }
   }
@@ -1302,7 +1313,7 @@ test("accent-blue runs never cross the interface outside the composer", () => {
 // --- liquid-glass backdrop -------------------------------------------------
 
 test("embedded art is the exact 72x18 badge sample, frozen and deterministic", () => {
-  assert.equal(BACKDROP_SOURCE, "~/Downloads/stealthcode-logo.jpeg")
+  assert.equal(BACKDROP_SOURCE, os.homedir() + "/Downloads/stealthcode-logo.jpeg")
   assert.equal(BACKDROP_WORDMARK, "stealthcode")
   assert.equal(BACKDROP_ART_WIDTH, 72)
   assert.equal(BACKDROP_ART_HEIGHT, 18)
@@ -1436,7 +1447,7 @@ test("backdrop is ON by default; STEALTHCODE_BACKDROP=0 disables", () => {
 // --- native kitty image ----------------------------------------------------
 
 test("IMAGE_SOURCE cites the downloaded JPEG and the processed glow PNG", () => {
-  assert.equal(IMAGE_SOURCE.jpeg, "~/Downloads/stealthcode-logo.jpeg")
+  assert.equal(IMAGE_SOURCE.jpeg, os.homedir() + "/Downloads/stealthcode-logo.jpeg")
   assert.ok(IMAGE_SOURCE.png.startsWith("/"))
   assert.ok(IMAGE_SOURCE.png.endsWith("/config/icons/stealthcode-logo-glow.png"))
   const note = IMAGE_SOURCE.note.toLowerCase()
@@ -2202,14 +2213,14 @@ test("fake input: Escape closes the picker without calling the model route", () 
   assert.deepEqual(transportCalls, [])
 })
 
-test("ctrl+p opens a 48-row palette (39 commands + 9 actions) inside the transcript", () => {
+test("ctrl+p opens a 53-row palette (44 commands + 9 actions) inside the transcript", () => {
   resetInputForTests()
   const snap = feedInput("\x10")
   assert.equal(snap.palette.open, true)
   assert.equal(snap.activeTab, 0, "ctrl+p must not switch tabs")
   assert.equal(snap.composer, "")
-  assert.equal(paletteEntries("").length, 48)
-  assert.equal(SLASH_COMMANDS.length, 39)
+  assert.equal(paletteEntries("").length, 53)
+  assert.equal(SLASH_COMMANDS.length, 44)
   assert.equal(PALETTE_ACTIONS.length, 9)
 
   for (const [width, height] of [[40, 12], [100, 24], [140, 40]]) {
@@ -2284,7 +2295,7 @@ test("/effort is a registered local command and is in the ctrl+p palette", () =>
   assert.ok(effort, "/effort must be in the registry")
   assert.equal(effort.description, "Set reasoning effort (none/low/medium/high/xhigh/max)")
   assert.equal(effort.source, "builtin")
-  assert.equal(SLASH_COMMANDS.length, 39)
+  assert.equal(SLASH_COMMANDS.length, 44)
   assert.ok(LOCAL_SLASH_NAMES.includes("effort"))
   assert.equal(filterSlash("effort")[0].name, "effort")
   assert.ok(paletteEntries("").some((entry) => entry.kind === "command" && entry.name === "effort"))
@@ -2772,4 +2783,40 @@ test("ctrl+tab escape sequences are consumed, never typed", () => {
   assert.equal(snap.composer, "")
   snap = feedInput("\x1b[9;5u")
   assert.equal(snap.composer, "")
+})
+
+test("background watermark survives every layout mode and theme", () => {
+  const BLOCKS = new Set(["░", "▒", "▓", "█", "▀", "▄"])
+  const countBlocks = (grid, rect) => {
+    let n = 0
+    for (let y = rect.y; y < rect.y + rect.h; y += 1) {
+      for (let x = rect.x; x < rect.x + rect.w; x += 1) {
+        if (BLOCKS.has(grid.get(x, y)?.ch ?? "")) n += 1
+      }
+    }
+    return n
+  }
+
+  // 99x27 has no right panel; 100x28 opens it and narrows the transcript;
+  // 140x40 is the wide fullscreen layout. The watermark must be present in
+  // all three for every non-Claude theme.
+  const sizes = [[99, 27], [100, 28], [140, 40]]
+  for (const id of Object.keys(THEMES)) {
+    for (const [w, h] of sizes) {
+      const grid = new Grid(w, h)
+      const regions = computeRegions(w, h)
+      const state = { ...initialState({ messages: [], blocks: [] }), theme: id }
+      renderAll(createWidgets(), grid, regions, state)
+      const blocks = countBlocks(grid, regions.transcript)
+      assert.ok(blocks >= 100,
+        `${id} @ ${w}x${h}: transcript carries the watermark (${blocks} block cells)`)
+    }
+  }
+
+  // The placement is anchored to the transcript rect, so opening the panel
+  // produces a new key even before the terminal size string is considered.
+  const hidden = backdropPlacementKey(computeRegions(99, 27).transcript)
+  const open = backdropPlacementKey(computeRegions(100, 28).transcript)
+  assert.notEqual(hidden, open)
+  assert.equal(backdropPlacementKey(computeRegions(100, 28).transcript), open)
 })

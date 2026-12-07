@@ -50,6 +50,7 @@ unknown id, and `nextThemeId()` cycles the list in order.
 | `tokyo-night` | Tokyo Night | Tokyo Night dusk + warm amber + cool caret | 234 / 215 / 111 | none |
 | `nord` | Nord | Nord arctic slate + sand + frost caret | 236 / 179 / 110 | none |
 | `catppuccin` | Catppuccin | Catppuccin Mocha peach/latte + sapphire caret | 234 / 216 / 117 | [`ollie_catppuccin_chat.png`](screenshots/ollie_catppuccin_chat.png) |
+| `claude-code` | **StealthCode Gold** | Claude Code clone layout · StealthCode branding · gold `★` highlight | 233 / 179 / 147 | none |
 
 Capture coverage:
 

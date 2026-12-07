@@ -108,7 +108,10 @@ function drawChrome(ctx, opts = {}) {
   const ft = layout.footer;
   if (rectOk(ft)) {
     fillRect(grid, ft.x, ft.y, ft.w, ft.h, { ch: " ", bg: "background" });
-    putLine(ctx, ft, opts.footerLeft ?? "~/my-app:main", 1, 0, fg("text.muted"));
+    // [Accounts] button — rendered on every screen; dispatch lives in the
+    // interactive TUI's Accounts modal.
+    putLine(ctx, ft, "[Accounts]", 1, 0, fg("accent", true));
+    putLine(ctx, ft, opts.footerLeft ?? "~/my-app:main", 12, 0, fg("text.muted"));
     if (opts.busy) putLine(ctx, ft, `${opts.spinner ?? "⠋"} esc interrupt`, 20, 0, fg("warning", true));
     const right = layout.footerHints
       ? opts.footerRight ?? "ctrl+p commands  ctrl+x m model  f2 agent"

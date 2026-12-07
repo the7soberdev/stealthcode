@@ -27,6 +27,11 @@ const BUILTIN_COMMANDS = Object.freeze([
   { name: "settings", description: "Open in-memory Settings", source: "builtin" },
   { name: "models", description: "List and switch models", source: "builtin" },
   { name: "mode", description: "Set permission mode or Builder/Planner agent", source: "builtin" },
+  { name: "accounts", description: "Show main + pooled accounts and API keys; add/remove/change/priority", source: "builtin" },
+  { name: "permissions", description: "Permission mode · /permissions projectory · ask/auto/always/reject", source: "builtin" },
+  { name: "permissions: projectory", description: "Project-scoped permissions (Projectory)", source: "builtin" },
+  { name: "projectory", description: "Alias for /permissions projectory", source: "builtin" },
+  { name: "errors", description: "Show all popup + error messages StealthCode can emit", source: "builtin" },
   { name: "agents", description: "List and switch agents", source: "builtin" },
   { name: "commands", description: "List all slash commands", source: "builtin" },
   { name: "clear", description: "Clear the transcript", source: "builtin" },
@@ -71,7 +76,8 @@ export function isSlashDraft(text) {
 
 /** Commands whose only effect is local UI state; all others are engine prompts. */
 export const LOCAL_SLASH_NAMES = Object.freeze([
-  "help", "commands", "clear", "models", "agents", "theme", "mcp", "session", "new", "effort", "settings", "ask", "mode", "profile",
+  "help", "commands", "clear", "models", "agents", "theme", "mcp", "session", "new", "effort", "settings", "ask", "mode",
+  "accounts", "permissions", "permissions: projectory", "projectory", "errors", "profile",
 ]);
 
 /** Filter by name prefix first, then by description substring. */

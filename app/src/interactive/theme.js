@@ -251,6 +251,41 @@ export const THEMES = Object.freeze({
     diffDel: 211,
     diffDelBg: 52,
   }),
+  "claude-code": Object.freeze({
+    id: "claude-code",
+    name: "StealthCode Terracotta",
+    description: "Claude Code replica · terracotta #D97757 on #141413 · StealthCode branding",
+    gold: true,
+    isDark: true,
+    // #141413 base / #191918 surface / #1C1C1A cards — matte charcoal, no blue cast.
+    bg: 233,          // #141413 base
+    raised: 234,      // #191918 surface
+    high: 236,        // selection / hover fill
+    max: 237,         // strongest surface
+    text: 255,        // #ECEBE6 warm off-white body text
+    muted: 246,       // #9C9A92 muted metadata
+    dim: 242,         // #6B6963 subtle hints
+    border: 237,      // #383733 hairline
+    inputBorder: 239, // #4A4945 prompt box border
+    warm: 173,        // #D97757 terracotta — primary brand accent
+    warmDim: 131,     // shadow / secondary terracotta
+    warmBright: 174,  // #E07A5F active highlight
+    accent: 110,      // #7B9CE6 soft periwinkle (links, keybinds)
+    accentDim: 104,
+    accentDeep: 24,
+    success: 108,     // #78A97A soft sage
+    error: 167,       // #D9534F muted crimson
+    warning: 179,     // #E5A93C warm amber
+    info: 246,
+    heading: 173,
+    code: 180,
+    link: 110,
+    diffAdd: 108,
+    diffAddBg: 22,
+    diffDel: 167,
+    diffDelBg: 52,
+  })
+
 })
 
 export const THEME_LIST = Object.freeze(Object.values(THEMES))

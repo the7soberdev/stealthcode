@@ -403,6 +403,7 @@ function drawStatusLine(grid, state, y, width) {
   x += 1;
   seg(" UI");
   seg("  Theme");
+  seg("  Accounts");
   seg("  Tools");
   seg("  Experiments");
   const badge = STEALTHCODE_BADGE.text;

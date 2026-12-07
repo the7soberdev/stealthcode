@@ -5,6 +5,7 @@ export const PERMISSION_MODES = Object.freeze([
   { id: "auto", label: "Auto", group: "permission", description: "Auto-approve once; matches opencode --auto" },
   { id: "always", label: "Always", group: "permission", description: "Auto-approve always" },
   { id: "reject", label: "Reject", group: "permission", description: "Auto-reject every permission" },
+  { id: "projectory", label: "Projectory", group: "permission", description: "Project-scoped permissions · in-project targets auto-approved, anything outside asks" },
 ])
 
 export const AGENT_MODES = Object.freeze([

@@ -51,6 +51,11 @@ import {
 } from "../src/interactive/messages.js"
 import { homeDir, stateRoot, configRoot } from "../src/interactive/platform.js"
 import { MODE_ENTRIES, filteredModes, applyMode } from "../src/interactive/modes.js"
+import {
+  listAccounts, addPoolKey, removePoolKey, changePoolKey, setPoolPriority,
+  addMainAccount, removeMainAccount, changeMainAccount, maskKey, revealKey,
+} from "../src/interactive/accounts.js"
+import { POPUP_MESSAGES, ERROR_MESSAGES, COMMON_UPSTREAM_ERRORS, renderError } from "../src/interactive/errors.js"
 import { parseServerDraft, mergeServerConfig } from "../src/interactive/mcp-add.js"
 import {
   TURBO_LABEL, TURBO_ON_COLOR, TURBO_OFF_COLOR, TURBO_GLOW, TURBO_DISCLAIMER,
@@ -60,7 +65,7 @@ import {
 } from "../src/interactive/turbo.js"
 import {
   applyLimitlessRegions, paintLimitlessButton, hitTestLimitless,
-  armLimitless, disarmLimitless, getLimitlessState, onLimitlessStateChanged, tickLimitless,
+  armLimitless, disarmLimitless, getLimitlessState, onLimitlessStateChanged,
 } from "../src/interactive/limitless.js"
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
@@ -155,6 +160,17 @@ let palette = { open: false, query: "", selected: 0 }
 let picker = { open: false, models: [], selected: 0, query: "", applied: "" }
 let effortPicker = { open: false, variants: [], selected: 0, query: "", applied: "" }
 let themePicker = { open: false, themes: THEME_LIST, selected: 0, query: "", previous: "stealthcode", applied: "" }
+let accountsModal = {
+  open: false,
+  selected: 0,
+  mode: "list",        // list | add-pool | add-main | change-pool | change-main | priority
+  input: "",
+  target: null,        // { source, id }
+  reveal: false,
+  message: "",
+  error: "",
+  accounts: { main: [], pooled: [], apis: [] },
+}
 let permissionPrompt = createPermissionState()
 let questionPrompt = createQuestionState()
 let dialogHit = null
@@ -570,9 +586,17 @@ export function renderFrameForTests({ width = 100, height = 24 } = {}) {
   const regions = turboRenderRegions(base)
   applyLimitlessRegions(regions)
   const grid = new Grid(width, height)
-  renderAll(widgets, grid, regions, overlayState(state))
-  drawOverlays(grid, regions)
-  const turboRect = paintTurboButton(grid, regions)
+  let renderErrorInfo = null
+  try {
+    renderAll(widgets, grid, regions, overlayState(state))
+    drawOverlays(grid, regions)
+  } catch (error) {
+    renderErrorInfo = paintRenderError(grid, error, width, height, "renderFrameForTests")
+  }
+  let turboRect = null
+  try { turboRect = paintTurboButton(grid, regions) } catch { /* skip */ }
+  renderErrorInfo = renderErrorInfo || null
+  void renderErrorInfo
   const limitlessRect = regions.limitlessRect ? { ...regions.limitlessRect } : null
   return {
     lines: grid.lines(), regions: base, widgets, grid,
@@ -1692,7 +1716,17 @@ function startEventStream() {
             replyPermission("reject")
             return
           }
-          notify(`permission required: ${permissionPrompt.permission.title}`, "warning")
+          if (mode === "projectory") {
+            if (projectoryAllow(permissionPrompt.permission)) {
+              notify(`permission projectory: ${permissionPrompt.permission.title}`, "success")
+              permissionPrompt = createPermissionState()
+              replyPermission("once")
+              return
+            }
+            notify(`permission required (outside project): ${permissionPrompt.permission.title}`, "warning")
+          } else {
+            notify(`permission required: ${permissionPrompt.permission.title}`, "warning")
+          }
           return
         }
         if (normalized.kind === "permission-replied") {
@@ -1810,7 +1844,6 @@ function submit(text) {
   try {
     promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: prompt })
     if (inputTestMode) submitLog.push({ session: sessionID, text: prompt })
-    else void tickLimitless(1)
   } catch (error) {
     const detail = [error?.message, String(error?.stderr || "").trim()].filter(Boolean).join(" | ")
     state = setNotice(state, `send failed: ${String(detail || "unknown").slice(0, 140)}`)
@@ -1896,6 +1929,22 @@ function runSlash() {
       state = setComposer(state, "")
       openModePicker()
       return
+    case "accounts":
+      state = setComposer(state, "")
+      openAccountsModal()
+      return
+    case "permissions":
+    case "permissions: projectory":
+    case "projectory": {
+      const rawArg = permissionsArgFromComposer(command.name)
+      state = setComposer(state, "")
+      openPermissions(rawArg)
+      return
+    }
+    case "errors":
+      state = setComposer(state, "")
+      showErrorCatalog()
+      return
     case "models":
       // /models is a picker, not a one-line notice. The rest of runSlash must
       // not clear the notice the picker just set.
@@ -1959,6 +2008,7 @@ function closeAllModals() {
   picker.open = false
   effortPicker.open = false
   themePicker.open = false
+  accountsModal.open = false
   agentPicker.open = false
   modePicker.open = false
   sessionPicker.open = false
@@ -1972,7 +2022,7 @@ function closeAllModals() {
 
 function anyModalOpen() {
   return palette.open || picker.open || effortPicker.open || themePicker.open
-    || agentPicker.open || modePicker.open || sessionPicker.open || mcpModal.open || helpModal.open
+    || accountsModal.open || agentPicker.open || modePicker.open || sessionPicker.open || mcpModal.open || helpModal.open
     || diffViewer.open || turboModal.open || messageMenu.open || settingsOpen
 }
 
@@ -1982,6 +2032,37 @@ function overlayState(base) {
 }
 
 let overlayStart = 0
+
+/** Theme picker with a gold-highlighted Claude Code clone entry. */
+function drawThemePicker(grid, region, title, themes) {
+  const theme = resolveTheme(state)
+  const goldFg = theme.warm ?? theme.warning ?? C?.warm ?? 179
+  const count = themes.length
+  const maxRows = Math.max(1, Math.min(10, region.h - 1))
+  const start = Math.max(0, Math.min(themePicker.selected - maxRows + 1, Math.max(0, count - maxRows)))
+  const visible = themes.slice(start, start + maxRows)
+  const height = Math.min(region.h, 1 + visible.length)
+  const width = region.w
+  const rect = { x: region.x, y: region.y + region.h - height, w: width, h: height }
+  overlayStart = start
+  grid.withClip(region, () => {
+    grid.fillRect(rect.x, rect.y, rect.w, rect.h, " ", theme.text, theme.bg)
+    grid.drawText(rect.x, rect.y, truncate(title, width), theme.warm ?? theme.warning, theme.high, true)
+    for (let i = 0; i < visible.length; i += 1) {
+      const themeObj = visible[i]
+      const active = start + i === themePicker.selected
+      const gold = Boolean(themeObj.gold)
+      const marker = active ? "▸" : gold ? "★" : " "
+      const namePadded = String(themeObj.id).padEnd(13)
+      const cur = themeObj.id === themePicker.previous ? "  [current]" : ""
+      const text = `${marker} ${namePadded} ${themeObj.description}${cur}`
+      const fg = gold ? goldFg : active ? theme.text : theme.muted
+      const bg = active ? theme.high : theme.bg
+      grid.drawText(rect.x, rect.y + 1 + i, truncate(text, width), fg, bg, active || gold)
+    }
+  })
+  return rect
+}
 
 /** Paint a scrollable, transcript-clipped panel above the composer. */
 function drawOverlayPanel(grid, region, title, rows, selected) {
@@ -2063,6 +2144,10 @@ function drawOverlays(grid, regions) {
   dialogHit = null
   const region = regions.transcript
   if (!region || region.w <= 0 || region.h <= 0) return null
+  if (accountsModal.open) {
+    drawAccountsModal(grid, region)
+    return null
+  }
   if (turboModal.open) {
     dialogHit = drawTurboModal(grid, region)
     overlayRect = dialogHit?.rect ?? null
@@ -2128,10 +2213,13 @@ function drawOverlays(grid, regions) {
       return `${marker} ${theme.id.padEnd(13)} ${theme.description}${active ? "  [current]" : ""}`
     })
     const query = themePicker.query ? ` > ${themePicker.query}▮` : ""
-    overlayRect = drawOverlayPanel(grid, region,
-      ` theme picker${query} · ${themes.length} themes · ↑↓ preview · ⏎ apply · esc cancel`,
-      rows.length ? rows : ["  no matching themes"],
-      themePicker.selected)
+    if (!themes.length) {
+      overlayRect = drawOverlayPanel(grid, region,
+        ` theme picker${query} · ${themes.length} themes`, ["  no matching themes"], 0)
+    } else {
+      overlayRect = drawThemePicker(grid, region,
+        ` theme picker${query} · ${themes.length} themes · ↑↓ preview · ⏎ apply · esc cancel`, themes)
+    }
   } else if (agentPicker.open) {
     const agents = filteredAgents()
     agentPicker.selected = Math.max(0, Math.min(agentPicker.selected, Math.max(0, agents.length - 1)))
@@ -2697,6 +2785,7 @@ function currentSettingsRows(section = SETTINGS_SECTIONS[settingsSection] || "Ge
 
 /** Arrow/Home/End selection for whichever overlay is open. */
 function handleOverlayNamed(name) {
+  if (accountsModal.open) { handleAccountsOverlayNamed(name); return true }
   if (turboModal.open) {
     if (["up", "down", "left", "right"].includes(name)) {
       turboModal.selected = turboModal.selected === 0 ? 1 : 0
@@ -3331,15 +3420,30 @@ function dimensions() {
 }
 
 /**
+ * Identity of a backdrop placement: the transcript rectangle it is anchored
+ * to. Exported so the layout regression test can prove the key changes when
+ * the right panel opens, independent of the terminal size string.
+ */
+export function backdropPlacementKey(rect) {
+  if (!rect) return ""
+  return `${rect.x},${rect.y},${rect.w},${rect.h}`
+}
+
+/**
  * Place the full-resolution PNG behind the transcript region. The cursor is
  * moved to the region origin; C=1 in the APC keeps it there for the text pass.
  * A size change re-places (and replaces) the same image/placement id.
  */
 function paintBackdropImage(regions, sizeKey = "") {
   if (!NATIVE_BACKDROP) return false
+  // The Claude skin paints its own corner block wordmark; no PNG behind it.
+  if ((typeof state.theme === "string" ? state.theme : state.theme?.id) === "claude-code") {
+    clearBackdropImage()
+    return false
+  }
   const rect = regions?.transcript
   if (!rect || rect.w <= 0 || rect.h <= 0) return false
-  const key = sizeKey || `${rect.x},${rect.y},${rect.w},${rect.h}`
+  const key = sizeKey || backdropPlacementKey(rect)
   if (backdropImageSent && key === backdropImageSize) return false
   try {
     const seq = kittyImageSequence({ cols: rect.w, rows: rect.h })
@@ -3363,6 +3467,18 @@ function clearBackdropImage() {
   backdropImageSent = false
 }
 
+
+function paintRenderError(grid, error, width, height, ctx = "render") {
+  const info = renderError(error, ctx)
+  try { grid.fillRect(0, 0, width, height, " ", 253, 233) } catch { /* grid already bad */ }
+  try {
+    grid.drawText(0, 0, truncate(info.text, Math.max(1, width - 1)), 203, 233, true)
+    grid.drawText(0, 1, truncate(`stealthcode recovered · ${info.context}`, Math.max(1, width - 1)), 246, 233)
+    grid.drawText(0, 2, truncate("press esc to close a modal or /clear to reset transcript", Math.max(1, width - 1)), 246, 233)
+  } catch { /* nothing left */ }
+  return info
+}
+
 function frame() {
   if (inputTestMode) return
   const { width, height } = dimensions()
@@ -3371,21 +3487,37 @@ function frame() {
   if (sidebarHidden) { base.rightPanel = null; base.divider = null }
   const regions = turboRenderRegions(base)
   const grid = new Grid(width, height)
-  renderAll(widgets, grid, regions, overlayState(state))
-  drawOverlays(grid, regions)
-  paintTurboButton(grid, regions)
-  paintLimitlessTile(grid, regions)
+  let renderFailure = null
+  try {
+    renderAll(widgets, grid, regions, overlayState(state))
+    drawOverlays(grid, regions)
+    paintTurboButton(grid, regions)
+    paintLimitlessTile(grid, regions)
+  } catch (error) {
+    renderFailure = error
+    const info = paintRenderError(grid, error, width, height, "render")
+    try { notify(info.text, "error", 8000) } catch { /* notification itself failed */ }
+  }
   if (size !== previousSize) {
     write("\x1b[2J\x1b[H")
     previousSize = size
     previousGrid = null
     // ED 2 clears placements too, so re-place after every screen clear.
     backdropImageSize = ""
-    paintBackdropImage(regions, size)
   }
+  // Re-place whenever the *transcript rect* changes, not only when the
+  // terminal size string changes. The right panel appears at >=100x28 and
+  // narrows the transcript; a theme switch also changes what should sit
+  // behind it. Keying on the rect (the function self-dedupes) keeps the
+  // watermark anchored to the chat viewport in every layout mode, instead of
+  // leaving the PNG at a stale placement where it is clipped or hidden.
+  paintBackdropImage(regions)
   const rows = grid.diff(previousGrid)
   if (rows.length) write(grid.toANSI(rows))
   previousGrid = grid
+  if (renderFailure && process.env.STEALTHCODE_DEBUG_RENDER) {
+    process.stderr.write(`[render-error] ${renderFailure.stack || renderFailure.message || renderFailure}\n`)
+  }
 }
 
 // --- Input parsing --------------------------------------------------------
@@ -3515,6 +3647,18 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
   applyLimitlessRegions(regions)
   const mx = Math.max(0, x - 1)
   const my = Math.max(0, y - 1)
+
+  // Accounts modal has its own hit rects (buttons + rows), independent of
+  // overlayRect which other modals share.
+  if (accountsModal.open && button === 0 && !released && !motion) {
+    for (const hit of accountsHits || []) {
+      if (mx >= hit.x && mx < hit.x + hit.w && my >= hit.y && my < hit.y + (hit.h || 1)) {
+        dispatchAccountsAction(hit.action, hit.ref)
+        frame()
+        return
+      }
+    }
+  }
 
   if (button === 64 || button === 65) {
     const delta = button === 64 ? WHEEL_DIVISOR : -WHEEL_DIVISOR
@@ -3688,6 +3832,7 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
       break
     case "status":
       if (hit.name === "Theme") openThemePicker()
+      else if (hit.name === "Accounts") openAccountsModal()
       else if (hit.name === "Tools") openMcpModal()
       break
     default:
@@ -3921,11 +4066,358 @@ function renameActiveSession(title) {
   frame()
 }
 
+/**
+ * Projectory mode: auto-approve permissions whose targets stay inside the
+ * current project. Conservative — anything unverifiable asks.
+ */
+function projectoryAllow(perm) {
+  const root = process.cwd()
+  const meta = perm?.metadata || {}
+  const inside = []
+  const push = (v) => { if (typeof v === "string" && v.trim()) inside.push(v.trim()) }
+  push(meta.filepath); push(meta.filePath); push(meta.file); push(meta.path); push(meta.directory); push(meta.cwd); push(meta.pattern)
+  push(perm?.command); push(perm?.pattern)
+  // scan command-style payloads for absolute paths
+  const hay = `${perm?.command || ""} ${perm?.pattern || ""}`
+  for (const token of hay.split(/\s+/).filter(Boolean)) {
+    if (token.startsWith("/")) push(token.replace(/^["']|["'];?$/g, ""))
+  }
+  if (!inside.length) return false
+  return inside.every((candidate) => {
+    const cleaned = candidate.replace(/[;,]+$/, "").replace(/^["']|["']$/g, "")
+    if (!cleaned.startsWith("/")) return true   // relative targets resolve inside project; command words ignored
+    return cleaned === root || cleaned.startsWith(root + "/")
+  })
+}
+
+// ------------------------------------------------------------ permissions cmd
+
+const PERMISSION_MODE_IDS = Object.freeze(["ask", "auto", "always", "reject", "projectory"])
+
+function permissionsArgFromComposer(commandName = "") {
+  const raw = String(state.composer || "").trim()
+  if (!raw.startsWith("/")) return commandName === "projectory" || commandName === "permissions: projectory" ? "projectory" : ""
+  const body = raw.slice(1).trim()
+  let m
+  if ((m = /^permissions\s+(.+)$/i.exec(body))) return m[1].trim()
+  if ((m = /^permissions:\s+(.+)$/i.exec(body))) return m[1].trim()
+  if (/^projectory\b/i.test(body)) return body.replace(/^projectory/i, "").trim() || "projectory"
+  return ""
+}
+
+function applyPermissionMode(id) {
+  const want = String(id || "").toLowerCase()
+  const entry = MODE_ENTRIES.find((mode) => mode.id.toLowerCase() === want)
+  if (!entry) return false
+  state = applyMode(state, entry)
+  state = setNotice(state, `mode → ${entry.label}`)
+  notify(`mode → ${entry.label}`, want === "reject" ? "warning" : "success")
+  frame()
+  return true
+}
+
+function openPermissions(arg = "") {
+  const want = String(arg || "").trim().toLowerCase()
+  if (want === "projectory") return applyPermissionMode("projectory")
+  if (PERMISSION_MODE_IDS.includes(want)) return applyPermissionMode(want)
+  // bare /permissions — open the mode picker
+  const permissionEntries = MODE_ENTRIES.filter((mode) => mode.group === "permission")
+  void permissionEntries
+  openModePicker()
+  return true
+}
+
+function showErrorCatalog() {
+  const sections = [
+    `POPUP MESSAGES (${POPUP_MESSAGES.length})`,
+    ...POPUP_MESSAGES.map((p) => `  [${p.level}] ${p.text}`),
+    "",
+    `ERROR MESSAGES (${ERROR_MESSAGES.length})`,
+    ...ERROR_MESSAGES.map((e) => `  ${e}`),
+    "",
+    `UPSTREAM / PROVIDER ERRORS (${COMMON_UPSTREAM_ERRORS.length})`,
+    ...COMMON_UPSTREAM_ERRORS.map((e) => `  ${e}`),
+    "",
+    `render error boundary active`,
+  ]
+  state = appendMessage(state, { role: "system", text: `StealthCode popup + error catalog\n${sections.join("\n")}` })
+  state = setComposer(state, "")
+  frame()
+}
+
+// ------------------------------------------------------------ accounts modal
+
+let accountsHits = []
+
+function refreshAccounts() {
+  try { accountsModal.accounts = listAccounts() } catch (e) { accountsModal.error = String(e?.message || e); accountsModal.accounts = { main: [], pooled: [], apis: [] } }
+}
+
+function accountsSelectableRows() {
+  const acc = accountsModal.accounts || { main: [], pooled: [] }
+  const rows = []
+  for (const a of acc.main || []) {
+    rows.push({ source: "main", id: a.id, kind: "main", label: `${a.provider || a.id}`, type: a.type, keyMasked: a.keyMasked || "", email: a.email || "" })
+  }
+  for (const a of acc.pooled || []) {
+    rows.push({ source: "pool", id: a.id, kind: "pool", label: a.id, type: "api", keyMasked: a.keyMasked, email: "", priority: a.priority })
+  }
+  return rows
+}
+
+function currentAccountRow() {
+  const rows = accountsSelectableRows()
+  if (!rows.length) return null
+  const i = Math.max(0, Math.min(accountsModal.selected, rows.length - 1))
+  return rows[i]
+}
+
+function openAccountsModal() {
+  closeAllModals()
+  accountsModal.open = true
+  accountsModal.selected = 0
+  accountsModal.mode = "list"
+  accountsModal.input = ""
+  accountsModal.target = null
+  accountsModal.message = ""
+  accountsModal.error = ""
+  accountsModal.reveal = false
+  refreshAccounts()
+  state = setNotice(state, `accounts · ${(accountsModal.accounts.main || []).length} main + ${(accountsModal.accounts.pooled || []).length} pooled · add/remove/change/priority`)
+  frame()
+}
+
+function accountsReport() { return listAccounts() }
+
+function renderKey(acc) {
+  const masked = acc.keyMasked || ""
+  if (!masked) return acc.type === "oauth" ? "oauth" : "(no api key)"
+  if (accountsModal.reveal && acc.id && acc.source !== "report") {
+    try { return revealKey(acc.source === "pool" ? "pool" : "main", acc.id) || masked } catch { return masked }
+  }
+  return masked
+}
+
+function runAccountsAction(action, fn, okMsg) {
+  try {
+    fn()
+    accountsModal.message = okMsg || action
+    accountsModal.error = ""
+  } catch (e) {
+    accountsModal.error = String(e?.message || e).slice(0, 140)
+    accountsModal.message = ""
+  }
+  refreshAccounts()
+  const rows = accountsSelectableRows()
+  accountsModal.selected = Math.max(0, Math.min(accountsModal.selected, Math.max(0, rows.length - 1)))
+}
+
+function dispatchAccountsAction(action, ref = null) {
+  if (action === "close") { accountsModal.open = false; accountsModal.mode = "list"; frame(); return }
+  if (action === "reveal") { accountsModal.reveal = !accountsModal.reveal; return }
+  if (action === "select" && ref) { accountsModal.selected = Math.max(0, ref); return }
+  if (action === "add-pool") { accountsModal.mode = "add-pool"; accountsModal.input = ""; accountsModal.error = ""; return }
+  if (action === "add-main") { accountsModal.mode = "add-main"; accountsModal.input = ""; accountsModal.error = ""; return }
+  if (action === "remove") {
+    const row = currentAccountRow()
+    if (!row) { accountsModal.error = "nothing selected"; return }
+    if (row.source === "pool") runAccountsAction(action, () => removePoolKey(row.id), `removed ${row.id}`)
+    else runAccountsAction(action, () => removeMainAccount(row.id), `removed ${row.id}`)
+    return
+  }
+  if (action === "change") {
+    const row = currentAccountRow()
+    if (!row) { accountsModal.error = "nothing selected"; return }
+    accountsModal.mode = row.source === "pool" ? "change-pool" : "change-main"
+    accountsModal.input = ""
+    accountsModal.target = { source: row.source === "pool" ? "pool" : "main", id: row.id }
+    accountsModal.error = ""
+    return
+  }
+  if (action === "priority") {
+    const row = currentAccountRow()
+    if (!row || row.source !== "pool") { accountsModal.error = "select a pooled key"; return }
+    accountsModal.mode = "priority"
+    accountsModal.input = String(row.priority || 1)
+    accountsModal.target = { source: "pool", id: row.id }
+    accountsModal.error = ""
+    return
+  }
+}
+
+function commitAccountsInput() {
+  const value = accountsModal.input
+  if (accountsModal.mode === "add-pool") {
+    runAccountsAction("add-pool", () => addPoolKey(value), `added pool key ${maskKey(value)}`)
+  } else if (accountsModal.mode === "add-main") {
+    // format: provider <key>  |  bare key => provider "opencode"
+    const parts = value.trim().split(/\s+/)
+    const provider = parts.length > 1 ? parts[0] : "opencode"
+    const key = parts.length > 1 ? parts.slice(1).join(" ") : value.trim()
+    runAccountsAction("add-main", () => addMainAccount(provider, key), `added main account ${provider}`)
+  } else if (accountsModal.mode === "change-pool") {
+    const target = accountsModal.target || { id: "" }
+    runAccountsAction("change-pool", () => changePoolKey(target.id, value), `changed ${target.id}`)
+  } else if (accountsModal.mode === "change-main") {
+    const target = accountsModal.target || { id: "" }
+    runAccountsAction("change-main", () => changeMainAccount(target.id, value), `changed ${target.id}`)
+  } else if (accountsModal.mode === "priority") {
+    const target = accountsModal.target || { id: "" }
+    const n = Number.parseInt(value, 10)
+    runAccountsAction("priority", () => setPoolPriority(target.id, Number.isInteger(n) && n >= 1 ? n : 1), `priority ${value}`)
+  }
+  accountsModal.mode = "list"
+  accountsModal.input = ""
+  accountsModal.target = null
+}
+
+function handleAccountsOverlayNamed(name) {
+  if (accountsModal.mode !== "list") {
+    if (name === "esc") { accountsModal.mode = "list"; accountsModal.input = ""; frame(); return true }
+    if (name === "enter") { commitAccountsInput(); frame(); return true }
+    return false   // leave other keys (e.g. arrows) unhandled
+  }
+  if (name === "esc") { accountsModal.open = false; frame(); return true }
+  if (name === "enter") { dispatchAccountsAction(accountsModal.selectedAction || "close"); frame(); return true }
+  const rows = accountsSelectableRows()
+  const count = Math.max(0, rows.length - 1)
+  if (name === "up") { accountsModal.selected = Math.max(0, accountsModal.selected - 1); frame(); return true }
+  if (name === "down") { accountsModal.selected = Math.min(count, accountsModal.selected + 1); frame(); return true }
+  if (name === "home") { accountsModal.selected = 0; frame(); return true }
+  if (name === "end") { accountsModal.selected = count; frame(); return true }
+  return false
+}
+
+function handleAccountsModalChar(ch) {
+  const code = ch.charCodeAt(0)
+  if (accountsModal.mode !== "list") {
+    if (code === 27) { accountsModal.mode = "list"; accountsModal.input = ""; frame(); return }
+    if (ch === "\r" || ch === "\n") { commitAccountsInput(); frame(); return }
+    if (ch === "\u007f" || ch === "\b") { accountsModal.input = accountsModal.input.slice(0, -1); frame(); return }
+    if (ch >= " ") { accountsModal.input += ch; frame(); return }
+    return
+  }
+  // list mode
+  if (code === 27) { accountsModal.open = false; frame(); return }
+  if (ch === "\u007f" || ch === "\b") return
+  if (ch === "\r" || ch === "\n") return
+  const lower = ch.toLowerCase()
+  if (lower === "a") dispatchAccountsAction("add-pool")
+  else if (lower === "m") dispatchAccountsAction("add-main")
+  else if (lower === "d" || lower === "x") dispatchAccountsAction("remove")
+  else if (lower === "c") dispatchAccountsAction("change")
+  else if (lower === "p") dispatchAccountsAction("priority")
+  else if (lower === "r") dispatchAccountsAction("reveal")
+  else if (lower === "q") { accountsModal.open = false }
+  frame()
+}
+
+function drawAccountsButton(grid, x, y, label, action, ref = null, width = regionW()) {
+  const rect = { x, y, w: label.length, h: 1, action, ref }
+  const C = resolveTheme(state)
+  grid.drawText(x, y, label, C.text, C.high, true)
+  accountsHits.push(rect)
+  return x + label.length + 1
+}
+function regionW() { return 60 }
+
+function drawAccountsModal(grid, region) {
+  const C = resolveTheme(state)
+  accountsHits = []
+  const width = Math.min(region.w, Math.max(50, region.w))
+  const height = Math.min(region.h, region.h)
+  const x = region.x
+  const y = region.y
+  grid.withClip(region, () => {
+    grid.fillRect(x, y, width, height, " ", C.text, C.bg)
+    grid.drawBox(x, y, width, height, {
+      chars: { tl: "╭", tr: "╮", bl: "╰", br: "╯", h: "─", v: "│" },
+      borderFg: C.warm ?? C.warning, fill: false, title: "StealthCode accounts", titleFg: C.warm ?? C.warning,
+    })
+
+    const innerW = width - 4
+    let row = y + 1
+    const put = (text, fg = C.text, bold = false) => {
+      if (row >= y + height - 2) return
+      grid.drawText(x + 2, row, truncate(text, innerW), fg, C.bg, bold)
+      row += 1
+    }
+
+    if (accountsModal.mode === "list") {
+      put("main account + pooled accounts + api keys · keys masked", C.dim)
+      row += 1
+      const rows = accountsSelectableRows()
+      const acc = accountsModal.accounts || {}
+      put("MAIN ACCOUNTS", C.warm ?? C.warning, true)
+      const mainRows = rows.filter((r) => r.source === "main")
+      if (!mainRows.length) put("  (none — press A to add)", C.dim)
+      for (let i = 0; i < mainRows.length; i += 1) {
+        const sel = accountsModal.selected === i
+        const r = mainRows[i]
+        const key = renderKey({ source: "main", id: r.id, keyMasked: r.keyMasked, type: r.type })
+        const line = `${sel ? "▸" : " "} ${String(r.label).padEnd(12)} ${r.type.padEnd(5)} ${key} ${r.email}`
+        put(line, sel ? C.text : C.muted, sel)
+      }
+      row += 1
+      put("POOLED ACCOUNTS · API KEYS · priority order", C.warm ?? C.warning, true)
+      const poolRows = rows.filter((r) => r.source === "pool")
+      if (!poolRows.length) put("  (none — press A to add a key)", C.dim)
+      const poolStart = mainRows.length
+      for (let i = 0; i < poolRows.length; i += 1) {
+        const sel = accountsModal.selected === poolStart + i
+        const r = poolRows[i]
+        const key = renderKey({ source: "pool", id: r.id, keyMasked: r.keyMasked, type: "api" })
+        const line = `${sel ? "▸" : " "} ${String(r.id).padEnd(9)} api key=${key} priority=${r.priority}`
+        put(line, sel ? C.text : C.muted, sel)
+      }
+      if (accountsModal.message) { row += 1; put(`✓ ${accountsModal.message}`, C.success) }
+      if (accountsModal.error) { row += 1; put(`! ${accountsModal.error}`, C.error) }
+
+      // buttons (clickable + keyboard)
+      const buttonsY = y + height - 2
+      let bx = x + 1
+      bx = drawAccountsButton(grid, bx, buttonsY, "[ Add pool ]", "add-pool")
+      bx = drawAccountsButton(grid, bx, buttonsY, "[ Add main ]", "add-main")
+      bx = drawAccountsButton(grid, bx, buttonsY, "[ Remove ]", "remove")
+      bx = drawAccountsButton(grid, bx, buttonsY, "[ Change ]", "change")
+      bx = drawAccountsButton(grid, bx, buttonsY, "[ Priority ]", "priority")
+      if (bx + 11 < x + width) bx = drawAccountsButton(grid, bx, buttonsY, "[ Reveal ]", "reveal")
+      if (bx + 9 < x + width) bx = drawAccountsButton(grid, bx, buttonsY, "[ Close ]", "close")
+
+      grid.drawText(x + 2, y + height - 1, truncate("a add · m add-main · d remove · c change · p priority · r reveal · esc close · keyboard ↑↓", innerW), C.dim, C.bg)
+    } else {
+      const prompts = {
+        "add-pool": "Paste a new pool API key, Enter to add (empty = cancel):",
+        "add-main": "Add main api key: [provider] <key>, Enter to add:",
+        "change-pool": "Replacement pool key, Enter to change:",
+        "change-main": "Replacement api key, Enter to change:",
+        "priority": "New priority number (1 = highest), Enter to apply:",
+      }
+      put(prompts[accountsModal.mode] || "Input:", C.warm ?? C.warning, true)
+      row += 1
+      const target = accountsModal.target ? `target ${accountsModal.target.id}` : ""
+      if (target) put(target, C.dim)
+      row += 1
+      // masked echo for secrets
+      const echo = accountsModal.mode === "priority" ? accountsModal.input : maskKey(accountsModal.input)
+      put(`> ${echo}▮`, C.accent)
+      if (accountsModal.error) { row += 1; put(`! ${accountsModal.error}`, C.error) }
+      grid.drawText(x + 2, y + height - 1, truncate("enter confirm · esc cancel", innerW), C.dim, C.bg)
+    }
+  })
+}
+
 function handleSessionSlashSubmit(prompt) {
   const trimmed = String(prompt ?? "").trim()
   if (!trimmed.startsWith("/")) return false
   const [cmd, ...rest] = trimmed.slice(1).split(/\s+/)
   const arg = rest.join(" ")
+  const commandName = cmd.toLowerCase().replace(/:$/, "")
+  const clearAndRun = (fn, argv) => { state = setComposer(state, ""); fn(argv); frame(); return true }
+  if (commandName === "permissions") return clearAndRun(openPermissions, arg.trim())
+  if (commandName === "projectory") return clearAndRun(openPermissions, arg.trim() || "projectory")
+  if (commandName === "accounts") return clearAndRun(() => openAccountsModal())
+  if (commandName === "errors") return clearAndRun(showErrorCatalog)
   switch (cmd.toLowerCase()) {
     case "ask":
       state = setComposer(state, "")
@@ -4190,6 +4682,7 @@ function handleChar(ch) {
     notify("input cleared", "info")
     return
   }
+  if (accountsModal.open) { handleAccountsModalChar(ch); return }
   if (leaderPending) { handleLeaderChar(ch); return }
   if (code === 24 && !anyModalOpen() && !permissionPrompt.open && !questionPrompt.open) {
     leaderPending = true

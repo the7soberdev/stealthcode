@@ -68,11 +68,12 @@
  */
 
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
 import { fileURLToPath } from "node:url"
 
 /** The downloaded reference image this art was derived from. */
-export const BACKDROP_SOURCE = "~/Downloads/stealthcode-logo.jpeg"
+export const BACKDROP_SOURCE = path.join(os.homedir(), "Downloads", "stealthcode-logo.jpeg")
 
 /** Wordmark lifted from the source image. */
 export const BACKDROP_WORDMARK = "stealthcode"
@@ -241,7 +242,7 @@ const PNG_PATH = path.resolve(
 )
 
 export const IMAGE_SOURCE = Object.freeze({
-  jpeg: "~/Downloads/stealthcode-logo.jpeg",
+  jpeg: path.join(os.homedir(), "Downloads", "stealthcode-logo.jpeg"),
   png: PNG_PATH,
   note: "Pillow-processed 2048x768 RGBA glow asset: transparent background, faded wordmark, layered blue holy-glare halos, saved optimize=True; transmitted as kitty f=100 PNG",
 })

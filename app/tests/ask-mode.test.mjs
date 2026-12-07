@@ -7,9 +7,9 @@ process.env.STEALTHCODE_TEST = "1"
 const { resetInputForTests, feedInput, inputSnapshot } = await import("../bin/interface.mjs")
 
 test("mode registry covers permission and agent modes", () => {
-  assert.deepEqual(PERMISSION_MODES.map((m) => m.id), ["ask", "auto", "always", "reject"])
+  assert.deepEqual(PERMISSION_MODES.map((m) => m.id), ["ask", "auto", "always", "reject", "projectory"])
   assert.deepEqual(AGENT_MODES.map((m) => m.id), ["Build", "Plan"])
-  assert.equal(MODE_ENTRIES.length, 6)
+  assert.equal(MODE_ENTRIES.length, 7)
   assert.ok(filteredModes("plan").some((m) => m.id === "Plan"))
   assert.ok(filteredModes("auto").some((m) => m.id === "auto"))
   const s = applyMode(initialState(), PERMISSION_MODES[1])

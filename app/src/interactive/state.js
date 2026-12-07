@@ -390,7 +390,7 @@ export function setAgent(state, agent) {
 
 /** Set the permission mode: ask, auto, always, reject. */
 export function setPermissionMode(state, mode) {
-  const allowed = ["ask", "auto", "always", "reject"]
+  const allowed = ["ask", "auto", "always", "reject", "projectory"]
   const next = String(mode ?? "").toLowerCase()
   return allowed.includes(next) ? { ...state, permissionMode: next } : state
 }
