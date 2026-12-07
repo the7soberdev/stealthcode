@@ -16,6 +16,7 @@
 | `stealthcode --banner` | Print the boot wordmark and exit |
 | `stealthcode init` | First-run wizard: profile, mode, checks |
 | `stealthcode doctor` | Health check for Node, config, engine, service, profile, and lock |
+| `stealthcode api METHOD ROUTE` | Call the isolated service API directly (`GET /api/command`) |
 | `stealthcode guide [support\|limitless\|accounts]` | Open the bundled full guide in the browser (or the hosted URL when configured) |
 | `stealthcode profile list` | List the 11 profile presets and mark the active one |
 | `stealthcode profile use NAME` | Activate a preset and write `$STATE/state/opencode/profile.json` |
@@ -30,6 +31,13 @@
 | `stealthcode service ...` | start / stop / status / restart |
 | `stealthcode mcp ...`, `stealthcode debug ...` | passed through to the core |
 | `stealthcode /path/to/project` | Start the interface in that directory |
+
+## Motion and low-power terminals
+
+Animation is limited to a two-state caret and the loading spinner. Set any of
+`STEALTHCODE_ANIM=0`, `STEALTHCODE_REDUCED_MOTION=1`, or `STEALTHCODE_LOW_POWER=1`
+to disable it. `TERM=dumb` is disabled automatically. The idle repaint is
+unreferenced and stops while a turn is running.
 
 ## Headless mode
 

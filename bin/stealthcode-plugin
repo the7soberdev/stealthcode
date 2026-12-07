@@ -10,6 +10,7 @@ is the shape used by the OpenCode 2.1.2 config.
 """
 from __future__ import annotations
 
+import pathlib
 import argparse
 import json
 import os
@@ -147,6 +148,16 @@ def package_ref(name: str) -> str:
     return str(installed)
 
 
+def plugin_source_display(source: str) -> str:
+    """Show the executable entry point, not just the package directory."""
+    value = str(source or "").strip()
+    if value and pathlib.Path(value).is_dir():
+        entry = pathlib.Path(value) / "index.js"
+        if entry.is_file():
+            return str(entry)
+    return value
+
+
 def cmd_list(_: argparse.Namespace) -> int:
     path, cfg, is_local = load_config()
     names = existing_names(cfg)
@@ -157,10 +168,11 @@ def cmd_list(_: argparse.Namespace) -> int:
     print(f"{'STATE':<7} {'PLUGIN':<20} SOURCE")
     for name, entry in sorted(names.items()):
         source = str(entry.get("package", "")) if isinstance(entry, dict) else str(entry)
+        source = plugin_source_display(source)
         print(f"{'on':<7} {name:<20} {source}")
     for name, directory in sorted(available.items()):
         if name not in names:
-            print(f"{'off':<7} {name:<20} {directory}")
+            print(f"{'off':<7} {name:<20} {plugin_source_display(directory)}")
     print()
     print("commands: stealthcode plugin enable <name> | disable <name> | install <path> | remove <name> | reset")
     return 0

@@ -6,7 +6,8 @@
 
 import os from "node:os"
 import { truncateWithEllipsis } from "./grid.js"
-import { OPERATOR_CONTRACT_TAG } from "./operator-contract.js"
+import { OPERATOR_CONTRACT_TAG, CONFIRM_DISABLE_TEXT } from "./operator-contract.js"
+import { caretGlyph } from "./motion.js"
 import { drawBackdrop } from "./backdrop.js"
 import { drawWelcome } from "./wordmark.js"
 import {
@@ -312,6 +313,10 @@ export class TabBar {
   }
 
   hitTest(x, y) {
+    const tag = this.contractRect
+    if (tag && x >= tag.x && x < tag.x + tag.w && y >= tag.y && y < tag.y + tag.h) {
+      return { widget: "operator-contract" }
+    }
     if (!contains(this.rect, x, y)) return null
     if (this.closeSlot && contains(this.closeSlot, x, y)) {
       return { widget: "tabClose", index: this.closeSlot.index }
@@ -793,6 +798,10 @@ export class Transcript {
   }
 
   hitTest(x, y) {
+    const tag = this.contractRect
+    if (tag && x >= tag.x && x < tag.x + tag.w && y >= tag.y && y < tag.y + tag.h) {
+      return { widget: "operator-contract" }
+    }
     if (!contains(this.rect, x, y)) return null
     if (this.jumpLatestRect && contains(this.jumpLatestRect, x, y)) {
       return { widget: "transcript", jumpLatest: true }
@@ -1111,7 +1120,7 @@ export class Composer {
       }
       const caretY = region.y + cell.row - this.scroll
       if (caretY >= region.y && caretY < hintY) {
-        grid.set(pad + Math.min(cell.col, room - 1), caretY, "▮", C.accent, C.raised, true)
+        grid.set(pad + Math.min(cell.col, room - 1), caretY, caretGlyph(), C.accent, C.raised, true)
       }
       const modeTag = state.shellMode ? "SHELL !" : "INPUT"
       const left = `${modeTag} · enter send · / commands · q quit`
@@ -1162,7 +1171,7 @@ export class Composer {
       }
       const caretY = contentTop + cell.row - this.scroll
       if (caretY >= contentTop && caretY <= contentBottom) {
-        grid.set(pad + Math.min(cell.col, room - 1), caretY, "▮", accent, C.bg, true)
+        grid.set(pad + Math.min(cell.col, room - 1), caretY, caretGlyph(), accent, C.bg, true)
       }
       if (this.overflow > 0) {
         grid.drawText(x + w - 10, y, truncateWithEllipsis(`↑ ${this.overflow}`, 8), C.dim, C.bg)
@@ -1171,6 +1180,10 @@ export class Composer {
   }
 
   hitTest(x, y) {
+    const tag = this.contractRect
+    if (tag && x >= tag.x && x < tag.x + tag.w && y >= tag.y && y < tag.y + tag.h) {
+      return { widget: "operator-contract" }
+    }
     if (!contains(this.rect, x, y)) return null
     return { widget: "composer" }
   }
@@ -1248,6 +1261,7 @@ export function projectoryScope(state, width) {
 export class StatusBar {
   constructor() {
     this.rect = null
+    this.contractRect = null
   }
 
   render(grid, regions, state) {
@@ -1388,6 +1402,9 @@ export class StatusBar {
         const tagRoom = statusGap.w - (occupied + 3) - (scope ? scope.length + 2 : 1)
         if (tagRoom >= OPERATOR_CONTRACT_TAG.length) {
           grid.drawText(tagX, statusGap.y, OPERATOR_CONTRACT_TAG, C.dim, C.bg)
+          this.contractRect = { x: tagX, y: statusGap.y, w: OPERATOR_CONTRACT_TAG.length, h: 1 }
+        } else {
+          this.contractRect = null
         }
       })
     }
@@ -1395,6 +1412,10 @@ export class StatusBar {
   }
 
   hitTest(x, y) {
+    const tag = this.contractRect
+    if (tag && x >= tag.x && x < tag.x + tag.w && y >= tag.y && y < tag.y + tag.h) {
+      return { widget: "operator-contract" }
+    }
     if (!contains(this.rect, x, y)) return null
     for (const slot of this.statusSlots || []) {
       if (x >= slot.x && x < slot.x + slot.w) return { widget: "status", name: slot.name }
@@ -1599,6 +1620,40 @@ export function renderAll(widgets, grid, regions, state) {
 }
 
 /** Hit-test in z-order: slash overlay first, then the region owner. */
+/**
+ * One-row confirmation bar for the OPERATOR CONTRACT status-gap tag.
+ * Painted over the transcript, never over the composer or status strip.
+ */
+export function drawContractConfirm(grid, region, { enabled = true, selected = 0 } = {}) {
+  if (!region || region.w < 34 || region.h < 5) return null
+  const w = Math.min(region.w - 2, 92)
+  const x = region.x + Math.max(0, Math.floor((region.w - w) / 2))
+  const h = 3
+  const y = region.y + region.h - h - 1
+  const text = enabled ? CONFIRM_DISABLE_TEXT : "Auto operator contract is off — turn it back on?"
+  const yes = enabled ? " YES, TURN OFF " : " YES, TURN ON "
+  const no = " CANCEL "
+  grid.drawBox(x, y, w, h, {
+    chars: { tl: "╭", tr: "╮", bl: "╰", br: "╯", h: "─", v: "│" },
+    borderFg: C.warning, bg: C.bg,
+  })
+  grid.withClip({ x: x + 1, y: y + 1, w: w - 2, h: 1 }, () => {
+    grid.drawText(x + 2, y + 1, text, C.text, C.bg, true)
+  })
+  const noX = x + w - 2 - no.length
+  const yesX = noX - 2 - yes.length
+  for (const [label, bx, index] of [[yes, yesX, 0], [no, noX, 1]]) {
+    const active = selected === index
+    grid.fillRect(bx, y + 1, label.length, 1, " ", active ? C.accent ?? C.warning : C.dim, C.bg, active)
+    grid.drawText(bx, y + 1, label, active ? C.bg : C.text, C.bg, active)
+  }
+  return {
+    rect: { x, y, w, h },
+    yesRect: { x: yesX, y: y + 1, w: yes.length, h: 1 },
+    noRect: { x: noX, y: y + 1, w: no.length, h: 1 },
+  }
+}
+
 export function hitTestAll(widgets, regions, x, y) {
   if (regions.divider && x >= regions.divider.x && x < regions.divider.x + regions.divider.w &&
       y >= regions.divider.y && y < regions.divider.y + regions.divider.h) {

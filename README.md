@@ -4,7 +4,7 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22-3c873a)](package.json)
 [![OpenCode](https://img.shields.io/badge/opencode-2.1.2%20pin-2f6feb)](package.json)
 [![Config](https://img.shields.io/badge/config-sealed%20111%20files-6e40c9)](config/lock/MANIFEST.sha256)
-[![Tests](https://img.shields.io/badge/tests-379%2F379-2ea043)](app/tests)
+[![Tests](https://img.shields.io/badge/tests-389%2F389-2ea043)](app/tests)
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
 layer, plugins, agents, commands, gate suites, MCP server guides, local labs, and
@@ -20,11 +20,12 @@ a full custom terminal interface. This repository is the **community edition**.
 | Core engine | OpenCode **2.1.2** (`a517687`), pinned peer constraint, never installed by this repo |
 | Interface | Visual copy of OpenCode **2.4.2**; look and layout only |
 | Config | Sealed: 111 protected files, sha256 manifest, mode `0444` |
-| Tests | 379/379 last recorded (`node --test app/tests/*.test.mjs`) |
+| Tests | 389/389 last recorded (`node --test app/tests/*.test.mjs`) |
 | Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 111 files / 0 FAIL |
 | Telemetry | None. No analytics, no phone-home, no license check |
 | State | Local only: `~/.stealthcode/{config,data,state,cache}` |
 | Original account | Never written — isolated XDG root and config path |
+| Motion | Two-state caret, 480ms cadence; off on dumb terminals or with `STEALTHCODE_REDUCED_MOTION=1` / `STEALTHCODE_LOW_POWER=1` |
 | Runtime | Node.js >= 22, zero external npm dependencies |
 
 The numbers above are the last recorded verification results and are re-runnable
@@ -62,7 +63,10 @@ verify, session, accounts and LIMITLESS. It appears once. The corner SUPPORT
 link opens the bundled full guide in your browser; `/support`, `/guide` and
 `/limitless-guide` do the same from any session. The last step has a
 **skip for now** button — after clicking it, the LIMITLESS tile opens the guide
-instead of arming. See [`docs/site/index.html`](docs/site/index.html).
+instead of arming. The dim OPERATOR CONTRACT tag in the status gap is clickable:
+it opens "Are you sure you want to turn off this feature?" with confirm/cancel.
+On by default; the optional opt-out is a local 0600 state file read by both the
+TUI and the plugin prompt hook. See [`docs/site/index.html`](docs/site/index.html).
 
 Inside the interface:
 

@@ -37,8 +37,10 @@ import {
 import { normalizeParts, partKey } from "../src/interactive/parts.js"
 import { Grid } from "../src/interactive/grid.js"
 import { computeRegions } from "../src/interactive/layout.js"
-import { OPERATOR_CONTRACT_TEXT } from "../src/interactive/operator-contract.js"
-import { createWidgets, renderAll, hitTestAll, WHEEL_DIVISOR } from "../src/interactive/widgets.js"
+import {
+  CONFIRM_DISABLE_TEXT, readContractEnabled, setContractEnabled, operatorContractText,
+} from "../src/interactive/operator-contract.js"
+import { createWidgets, renderAll, hitTestAll, drawContractConfirm, WHEEL_DIVISOR } from "../src/interactive/widgets.js"
 import {
   filterSlash, slashQueryFromComposer, isSlashDraft, LOCAL_SLASH_NAMES,
   paletteEntries, PALETTE_ACTIONS, SLASH_COMMANDS,
@@ -63,6 +65,7 @@ import {
   onboardingLayout, paintOnboarding, hitTestOnboarding, onboardingStepFromKey,
 } from "../src/interactive/onboarding.js"
 import { resolveDocUrl, openBrowser } from "../src/interactive/support.js"
+import { motionEnabled } from "../src/interactive/motion.js"
 import {
   TURBO_LABEL, TURBO_ON_COLOR, TURBO_OFF_COLOR, TURBO_GLOW, TURBO_DISCLAIMER,
   TURBO_STATE_PATH, TURBO_CONFIG_PATH, TURBO_SOURCE_CONFIG,
@@ -224,6 +227,24 @@ const HOVER_DELAY_MS = 1500
 let modelCatalog = []
 let injectedModels = null
 let overlayRect = null
+// Operator-contract confirmation bar. The tag in the status gap is always
+// clickable; the bar asks before changing the persisted opt-out flag.
+let contractConfirm = { open: false, selected: 0, rects: null }
+
+function openContractConfirm() {
+  contractConfirm = { open: true, selected: 0, rects: null }
+  frame()
+}
+
+function closeContractConfirm(apply = false) {
+  if (apply) {
+    const enabled = !readContractEnabled(STATE)
+    setContractEnabled(STATE, enabled)
+    state = setNotice(state, enabled ? "operator contract: on" : "operator contract: off")
+  }
+  contractConfirm = { open: false, selected: 0, rects: null }
+  frame()
+}
 
 // --- Turbo mode ------------------------------------------------------------
 // `turbo` is the pure state machine from turbo.js. The driver alone owns the
@@ -334,6 +355,7 @@ export function resetInputForTests({ session = "ses_test_input", models, model, 
   onboardingSelected = 0
   onboardingLayoutCurrent = null
   browserOpener = null
+  contractConfirm = { open: false, selected: 0, rects: null }
   dragActive = false
   if (copyTimer) { clearTimeout(copyTimer); copyTimer = null }
   widgets.transcript.endDrag()
@@ -404,6 +426,18 @@ export function injectOnboardingForTests({ open = true, step = 0 } = {}) {
   onboardingOpen = !!open
   onboardingSelected = Math.max(0, Math.min(4, Number(step) || 0))
   onboardingLayoutCurrent = null
+}
+
+export function setPendingUserForTests(source, raw, framed) {
+  pendingUserSources.set(String(source), { raw: String(raw), framed: String(framed ?? raw) })
+}
+
+export function injectContractConfirmForTests({ open = true, selected = 0 } = {}) {
+  contractConfirm = { open: !!open, selected, rects: null }
+}
+
+export function contractSnapshotForTests() {
+  return { open: contractConfirm.open, selected: contractConfirm.selected, rects: contractConfirm.rects }
 }
 
 export function setBrowserOpenerForTests(runner) {
@@ -863,6 +897,85 @@ function replaceBlock(current, key, block) {
 }
 
 /**
+ * Reconcile one optimistic user bubble with the engine copy of the same turn.
+ *
+ * The TUI shows the operator's raw words while the engine stores the framed
+ * text (or the unframed text when the contract is opted out). Matching by raw
+ * text alone made the local bubble look unrelated: pollReply appended a second
+ * user message and seedMessages replaced the local one. Adopt the engine id
+ * onto the local bubble so later polls dedupe by source id.
+ */
+export function reconcilePendingUser(current, message) {
+  const engineID = messageSourceID(message)
+  const engineText = messageText(message).trim()
+  if (!engineText) return current
+  let localSource = ""
+  for (const [source, pending] of pendingUserSources) {
+    const raw = String(pending?.raw ?? "")
+    const framed = String(pending?.framed ?? raw)
+    if ((engineID && source === engineID) || engineText === framed || engineText === raw
+        || (raw && engineText.endsWith(raw))) {
+      localSource = source
+      break
+    }
+  }
+  if (localSource) {
+    pendingUserSources.delete(localSource)
+    if (engineID) {
+      let touched = false
+      const messages = (current.messages || []).map((entry) => {
+        if (touched || entry?.sourceID !== localSource) return entry
+        touched = true
+        return { ...entry, sourceID: engineID }
+      })
+      if (touched) return { ...current, messages }
+    }
+    return current
+  }
+  if (hasUserMessage(current, message)) return current
+  return appendMessage(current, {
+    role: "user",
+    text: engineText,
+    sourceID: engineID,
+    meta: { agent: current.agent, model: current.model },
+  })
+}
+
+/**
+ * Merge engine parts into the live block list without duplicating an answer.
+ * SSE text deltas are keyed by partial text; the engine snapshot holds the
+ * complete text. When both paths append, the same reply paints twice. A
+ * matching prefix is replaced in place, then duplicate keys are collapsed.
+ */
+export function mergeEngineBlocks(current, incoming, messageID = "") {
+  let next = current
+  for (const block of incoming) {
+    if (!block || typeof block !== "object") continue
+    const key = partKey(block)
+    if ((next.blocks || []).some((item) => partKey(item) === key)) {
+      next = replaceBlock(next, key, block)
+      continue
+    }
+    const full = String(block.text ?? "")
+    const at = full ? (next.blocks || []).findIndex((item) => {
+      if (!item || item.kind !== block.kind) return false
+      if (messageID && item.id && !String(item.id).startsWith(messageID)) return false
+      const partial = String(item.text ?? "")
+      return partial.length > 0 && full.startsWith(partial)
+    }) : -1
+    if (at >= 0) {
+      next = replaceBlock(next, partKey(next.blocks[at]), block)
+      continue
+    }
+    next = appendBlock(next, block)
+  }
+  const unique = new Map()
+  for (const block of next.blocks || []) unique.set(partKey(block), block)
+  if (unique.size !== (next.blocks || []).length) next = { ...next, blocks: [...unique.values()] }
+  return next
+}
+
+/**
  * Engine token usage is always per-turn or per-context-entry, never a context
  * gauge: the `tokens` object on /api/session is cumulative for the whole
  * session. These helpers only consume context-payload or message usage.
@@ -1113,7 +1226,16 @@ function seedMessages(id) {
       ? { agent: state.agent, model: state.model }
       : assistantMeta(message)),
   })
+  // A seed that lands while a prompt is in flight must not erase the local
+  // bubble: the engine snapshot may not contain it yet.
+  const optimistic = (state.messages || []).filter((entry) => entry?.sourceID
+    && pendingUserSources.has(entry.sourceID))
   state = setMessages(state, seeded.entries)
+  for (const entry of optimistic) {
+    const already = (state.messages || []).some((candidate) => candidate?.sourceID === entry.sourceID
+      || (candidate?.role === "user" && String(candidate.text ?? "").trim() === String(entry.text ?? "").trim()))
+    if (!already) state = appendMessage(state, entry)
+  }
   liveParts = new Map(seeded.blocks.map((block) => [partKey(block), block]))
   state = setBlocks(state, id, [])
   state = setTranscriptScroll(state, 0)
@@ -1649,45 +1771,30 @@ function pollReply() {
     // it back here would append stale parts below the live reply.
     for (const message of messages.slice(-TRANSCRIPT_LIMIT)) {
       const role = messageRole(message)
+      // A user turn is one bubble, not one per content part.
+      if (role === "user") {
+        const next = reconcilePendingUser(state, message)
+        if (next !== state) { state = next; changed = true }
+        continue
+      }
       // Dedupe is scoped to one message. Identical text in two turns is two
       // real messages; a global set erased the second one.
       const seen = new Set()
+      const incoming = []
       for (const part of messageContentParts(message)) {
         const block = normalizeMessagePart(part, message)
         if (!block) continue
-        if (role === "user") {
-          // Prompts that arrive out-of-band must appear as their own bubble,
-          // never as assistant prose and never silently dropped.
-          const text = messageText(message).trim()
-          const hasPending = (candidate) => {
-            for (const [source, pending] of pendingUserSources) {
-              if (pending === candidate) { pendingUserSources.delete(source); return true }
-            }
-            return false
-          }
-          if (text && !hasUserMessage(state, message, { hasPending })) {
-            state = appendMessage(state, {
-              role: "user",
-              text,
-              sourceID: messageSourceID(message),
-              meta: { agent: state.agent, model: state.model },
-            })
-            changed = true
-          }
-          continue
-        }
         const key = partKey(block)
         if (seen.has(key)) continue
         seen.add(key)
-        const prior = liveParts.get(key)
-        if (!prior) {
-          liveParts.set(key, block)
-          state = appendBlock(state, block)
+        incoming.push(block)
+      }
+      if (incoming.length) {
+        const next = mergeEngineBlocks(state, incoming, messageSourceID(message))
+        if (next !== state) {
+          state = next
           changed = true
-        } else if (JSON.stringify(prior) !== JSON.stringify(block)) {
-          liveParts.set(key, block)
-          state = replaceBlock(state, key, block)
-          changed = true
+          liveParts = new Map(state.blocks.map((block) => [partKey(block), block]))
         }
       }
     }
@@ -1894,6 +2001,14 @@ function submit(text) {
     liveParts = new Map(committed.map((block) => [partKey(block), block]))
     state = setBlocks(state, sessionID, [])
   }
+  // Compute the exact outbound text first: the engine stores the framed copy,
+  // while the transcript shows the operator's raw words. Pending reconciliation
+  // needs both or the optimistic bubble looks like a different message and
+  // disappears when pollReply re-reads the session.
+  const contract = operatorContractText(STATE)
+  const framed = prompt.includes("OPERATOR CONTRACT (authoritative")
+    ? prompt
+    : contract ? `${contract}\n\n${prompt}` : prompt
   notificationSeq += 1
   const localSourceID = `local:${sessionID}:${Date.now()}:${notificationSeq}`
   state = appendMessage(state, {
@@ -1902,7 +2017,7 @@ function submit(text) {
     sourceID: localSourceID,
     meta: { agent: state.agent, mode: "auto", model: state.model },
   })
-  pendingUserSources.set(localSourceID, prompt)
+  pendingUserSources.set(localSourceID, { raw: prompt, framed })
   if (promptHistory[promptHistory.length - 1] !== prompt) promptHistory.push(prompt)
   historyIndex = -1
   historyDraft = ""
@@ -1914,11 +2029,8 @@ function submit(text) {
   if (!inputTestMode) frame()
   try {
     // The TUI carries the same operator-contract frame the chat plugin adds,
-    // so every prompt sent from this interface opens with it. The engine hook
-    // is idempotent on the marker and will not prepend a second copy.
-    const framed = prompt.includes("OPERATOR CONTRACT (authoritative")
-      ? prompt
-      : `${OPERATOR_CONTRACT_TEXT}\n\n${prompt}`
+    // unless the operator explicitly confirmed the opt-out. The engine hook is
+    // idempotent on the marker and will not prepend a second copy.
     promptTransport("POST", `/api/session/${sessionID}/prompt`, { text: framed })
     if (inputTestMode) submitLog.push({ session: sessionID, text: prompt })
   } catch (error) {
@@ -1933,6 +2045,10 @@ function submit(text) {
   if (inputTestMode) return
   thinkingStart = Date.now()
   state = setThinking(state, { active: true, startedAt: thinkingStart, elapsedMs: 0 })
+  // Timer hygiene: a leaked reply/think interval duplicates every SSE and poll
+  // event, which renders as a duplicated assistant answer.
+  if (thinkTimer) clearInterval(thinkTimer)
+  if (replyTimer) clearInterval(replyTimer)
   thinkTimer = setInterval(() => {
     state = setThinking(state, { active: true, startedAt: thinkingStart, elapsedMs: Date.now() - thinkingStart })
     frame()
@@ -2061,6 +2177,9 @@ function runSlash() {
       state = setComposer(state, "")
       openSessionPicker()
       return
+    case "operator-contract":
+      openContractConfirm()
+      break
     case "new":
       newSession()
       break
@@ -2114,7 +2233,7 @@ function anyModalOpen() {
   return palette.open || picker.open || effortPicker.open || themePicker.open
     || accountsModal.open || agentPicker.open || modePicker.open || sessionPicker.open || mcpModal.open || helpModal.open
     || diffViewer.open || turboModal.open || messageMenu.open || settingsOpen
-    || onboardingOpen
+    || onboardingOpen || contractConfirm.open
 }
 
 function overlayState(base) {
@@ -2239,6 +2358,13 @@ function drawOverlays(grid, regions) {
     })
     onboardingLayoutCurrent = paintOnboarding(grid, layout, {
       skippedLimitless: shouldRouteLimitlessToGuide(STATE),
+    })
+    return null
+  }
+  if (contractConfirm.open) {
+    contractConfirm.rects = drawContractConfirm(grid, regions.transcript, {
+      enabled: readContractEnabled(STATE),
+      selected: contractConfirm.selected,
     })
     return null
   }
@@ -2574,6 +2700,9 @@ function runPaletteSelection() {
     return
   }
   switch (entry.action) {
+    case "operator-contract":
+      openContractConfirm()
+      break
     case "new":
       newSession()
       break
@@ -2885,6 +3014,13 @@ function currentSettingsRows(section = SETTINGS_SECTIONS[settingsSection] || "Ge
 
 /** Arrow/Home/End selection for whichever overlay is open. */
 function handleOverlayNamed(name) {
+  if (contractConfirm.open) {
+    if (["left", "right", "up", "down"].includes(name)) {
+      contractConfirm.selected = contractConfirm.selected === 0 ? 1 : 0
+      frame()
+    }
+    return true
+  }
   if (onboardingOpen) {
     if (["up", "down", "home", "end"].includes(name)) {
       onboardingSelected = onboardingStepFromKey(name, onboardingSelected)
@@ -3772,6 +3908,17 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
     return
   }
 
+  if (contractConfirm.open) {
+    if (button !== 0 || released || motion) return
+    const rects = contractConfirm.rects
+    if (rects) {
+      const inside = (r) => r && mx >= r.x && mx < r.x + r.w && my >= r.y && my < r.y + r.h
+      if (inside(rects.yesRect)) closeContractConfirm(true)
+      else if (inside(rects.noRect)) closeContractConfirm(false)
+    }
+    return
+  }
+
   // Accounts modal has its own hit rects (buttons + rows), independent of
   // overlayRect which other modals share.
   if (accountsModal.open && button === 0 && !released && !motion) {
@@ -3910,6 +4057,9 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
       break
     case "tabClose":
       closeTab(hit.index)
+      break
+    case "operator-contract":
+      openContractConfirm()
       break
     case "new":
       newSession()
@@ -4790,6 +4940,13 @@ function handleChar(ch) {
     }
     return
   }
+  if (contractConfirm.open) {
+    if (code === 27) { closeContractConfirm(false); return }
+    if (ch === "\r" || ch === "\n") { closeContractConfirm(contractConfirm.selected === 0); return }
+    if (ch === "y" || ch === "Y") { closeContractConfirm(true); return }
+    if (ch === "n" || ch === "N" || ch === " ") { closeContractConfirm(false); return }
+    return
+  }
   if (code === 3) {
     if (anyModalOpen() || permissionPrompt.open || questionPrompt.open) {
       state = setNotice(state, "close the dialog first")
@@ -5137,6 +5294,16 @@ if (!TEST_MODE) {
   process.on("SIGWINCH", () => frame())
   process.on("exit", clearBackdropImage)
 
+  // One cheap idle repaint drives the caret phase. It stops itself while a
+  // turn is running (that path already has a 100ms timer) and is disabled on
+  // dumb terminals, in tests, and under reduced-motion / low-power flags.
+  if (isTTY && motionEnabled()) {
+    const idleMotion = setInterval(() => {
+      if (state.thinking?.active || contractConfirm.open || onboardingOpen) return
+      frame()
+    }, 480)
+    idleMotion.unref?.()
+  }
   // boot() performs synchronous engine calls; deferring it lets the first
   // frame paint immediately instead of leaving a blank alt screen until the
   // engine answers. boot() repaints when its data lands.
