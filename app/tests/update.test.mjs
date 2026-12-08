@@ -14,8 +14,8 @@ const {
 } = await import("../src/interactive/index.js")
 
 test("version comparison handles v prefixes and different segment counts", () => {
-  assert.equal(compareVersions("1.1.0", "1.0.9"), 1)
-  assert.equal(compareVersions("v1.1.0", "1.1.0"), 0)
+  assert.equal(compareVersions("1.1.9", "1.0.9"), 1)
+  assert.equal(compareVersions("v1.1.9", "1.1.9"), 0)
   assert.equal(compareVersions("1.1", "1.1.0"), 0)
   assert.equal(compareVersions("1.10.0", "1.9.9"), 1)
   assert.equal(compareVersions("1.0.0", "2.0.0"), -1)
@@ -29,23 +29,23 @@ test("cache read fails soft and notices only fire for newer versions", () => {
 
   const file = updateCachePath(ROOT)
   fs.mkdirSync(path.dirname(file), { recursive: true })
-  fs.writeFileSync(file, JSON.stringify({ latest: "1.1.0", checkedAt: 1 }))
-  assert.deepEqual(readUpdateCache(ROOT), { latest: "1.1.0", checkedAt: 1 })
+  fs.writeFileSync(file, JSON.stringify({ latest: "1.1.9", checkedAt: 1 }))
+  assert.deepEqual(readUpdateCache(ROOT), { latest: "1.1.9", checkedAt: 1 })
   assert.equal(formatUpdateNotice(readUpdateCache(ROOT), "1.0.0"),
-    "1.1.0 available (1.0.0 installed) — run 'stealthcode update'")
-  assert.equal(formatUpdateNotice(readUpdateCache(ROOT), "1.1.0"), "")
+    "1.1.9 available (1.0.0 installed) — run 'stealthcode update'")
+  assert.equal(formatUpdateNotice(readUpdateCache(ROOT), "1.1.9"), "")
 })
 
 test("local version comes from the single VERSION file", () => {
   const repo = fs.mkdtempSync(path.join(os.tmpdir(), "sc-version-"))
-  fs.writeFileSync(path.join(repo, "VERSION"), "1.1.0\n")
-  assert.equal(readLocalVersion(repo), "1.1.0")
+  fs.writeFileSync(path.join(repo, "VERSION"), "1.1.9\n")
+  assert.equal(readLocalVersion(repo), "1.1.9")
   assert.equal(readLocalVersion(path.join(repo, "missing")), "")
 })
 
 test("repo carries a single source-of-truth version", () => {
   const repo = path.resolve(process.cwd())
-  assert.equal(fs.readFileSync(path.join(repo, "VERSION"), "utf8").trim(), "1.1.0")
+  assert.equal(fs.readFileSync(path.join(repo, "VERSION"), "utf8").trim(), "1.1.9")
   const pkg = JSON.parse(fs.readFileSync(path.join(repo, "package.json"), "utf8"))
-  assert.equal(pkg.version, "1.1.0")
+  assert.equal(pkg.version, "1.1.9")
 })

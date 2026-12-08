@@ -4,7 +4,7 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22-3c873a)](package.json)
 [![OpenCode](https://img.shields.io/badge/opencode-2.1.2%20pin-2f6feb)](package.json)
 [![Config](https://img.shields.io/badge/config-sealed%20111%20files-6e40c9)](config/lock/MANIFEST.sha256)
-[![Tests](https://img.shields.io/badge/tests-393%2F393-2ea043)](app/tests)
+[![Tests](https://img.shields.io/badge/tests-401%2F401-2ea043)](app/tests)
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
 layer, plugins, agents, commands, gate suites, MCP server guides, local labs, and
@@ -20,7 +20,7 @@ a full custom terminal interface. This repository is the **community edition**.
 | Core engine | OpenCode **2.1.2** (`a517687`), pinned peer constraint, never installed by this repo |
 | Interface | Visual copy of OpenCode **2.4.2**; look and layout only |
 | Config | Sealed: 111 protected files, sha256 manifest, mode `0444` |
-| Tests | 393/393 last recorded (`node --test app/tests/*.test.mjs`) |
+| Tests | 401/401 last recorded (`node --test app/tests/*.test.mjs`) |
 | Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 111 files / 0 FAIL |
 | Telemetry | None. No analytics, no phone-home, no license check |
 | State | Local only: `~/.stealthcode/{config,data,state,cache}` |
@@ -53,7 +53,7 @@ cd stealthcode
 bash scripts/install.sh          # installs the `stealthcode` command
 export PATH="$HOME/.local/bin:$PATH"
 
-stealthcode --version            # stealthcode 1.1.0
+stealthcode --version            # stealthcode 1.1.9
 stealthcode doctor               # Node, OpenCode, config, plugins, MCP, lock
 stealthcode                      # launch the interface
 ```

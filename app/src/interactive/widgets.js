@@ -25,6 +25,8 @@ import {
 } from "./state.js"
 import { scrollbarRect } from "./layout.js"
 import { NOTICE_TEXT } from "./clipboard.js"
+import { splitUserFrame } from "./messages.js"
+import { OPERATOR_CONTRACT_LINES } from "./operator-contract.js"
 import { THEMES, resolveTheme } from "./theme.js"
 
 /**
@@ -653,8 +655,19 @@ export class Transcript {
       const message = messages[messageIndex]
       if (message.role === "user") {
         const selectId = `user:${messageIndex}`
+        const split = splitUserFrame(message.text)
+        const frame = split.frame ?? (message.frame ? OPERATOR_CONTRACT_LINES : null)
+        const body = split.frame ? split.body : message.text
+        if (frame?.length) {
+          // The frame is literally part of the sent turn: show it dimmed,
+          // immediately, above the operator's own words.
+          for (const line of frame) {
+            pushWrapped(rows, [{ text: line, fg: C.dim }], Math.max(1, contentWidth - 2),
+              (segments, continuation) => ({ kind: "frame", segments, continuation, selectId }))
+          }
+        }
         rows.push({ kind: "user", segments: [], selectId })
-        pushWrapped(rows, markdownSegments(message.text), Math.max(1, contentWidth - 2),
+        pushWrapped(rows, markdownSegments(body), Math.max(1, contentWidth - 2),
           (segments, continuation) => ({ kind: "user", segments, continuation, selectId }))
         pushGap(rows)
       } else {
@@ -709,8 +722,8 @@ export class Transcript {
     // owns a corner block wordmark instead, so it never paints a backdrop.
     const native = state.nativeBackdrop === true && C.id !== "claude-code"
     grid.withClip(region, () => {
-      grid.fillRect(region.x, region.y, region.w, region.h, " ", C.text, native ? null : C.bg)
-      if (!native && C.id !== "claude-code") drawBackdrop(grid, region)
+      grid.fillRect(region.x, region.y, region.w, region.h, " ", C.text, C.bg)
+      if (!native && C.id !== "claude-code" && state.backdrop !== false) drawBackdrop(grid, region)
       const rows = this.buildRows(state, contentW)
       this.rows = rows
       this.blockRows = new Map()
@@ -729,7 +742,12 @@ export class Transcript {
         const row = visible[i]
         const y = region.y + this.bannerRows + i
         const selected = !!row.selected || (!!row.selectId && state.selection?.id === row.selectId)
-        if (row.kind === "user" && C.id === "claude-code") {
+        if (row.kind === "frame") {
+          const bg = selected ? C.high : (native ? null : C.bg)
+          if (selected) grid.fillRect(region.x, y, contentW + 1, 1, " ", C.text, bg)
+          grid.drawWrapped(region.x + 3, y, Math.max(0, contentW - 3), row.segments || [],
+            { fg: C.dim, bg })
+        } else if (row.kind === "user" && C.id === "claude-code") {
           // Claude Code prompt echo: `> text`, no filled slab, terracotta caret.
           const bg = selected ? C.high : (native ? null : C.bg)
           if (selected) grid.fillRect(region.x, y, contentW, 1, " ", C.text, bg)
@@ -1556,6 +1574,10 @@ export function createWidgets() {
 /** Render every widget in one frame. Returns widgets for hit-testing. */
 export function renderAll(widgets, grid, regions, state) {
   C = resolveTheme(state)
+  // Opaque themed surface: every cell written without an explicit background
+  // falls back to the theme background, so a translucent/glass terminal never
+  // bleeds through the UI.
+  grid.defaults.bg = C.bg
   const claudeSkin = C.id === "claude-code"
   grid.fillRect(0, 0, grid.width, grid.height, " ", C.text, C.bg)
   // The non-native watermark is painted once inside transcript.render(), after

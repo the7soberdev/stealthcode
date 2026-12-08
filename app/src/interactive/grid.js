@@ -132,13 +132,20 @@ export class Grid {
     return !clip || (x >= clip.x && y >= clip.y && x < clip.x + clip.w && y < clip.y + clip.h)
   }
 
-  /** Write one cell. Writes outside the grid or the active clip rect are dropped. */
+  /**
+   * Write one cell. Writes outside the grid or the active clip rect are dropped.
+   * A cell written without an explicit background inherits `defaults.bg`, so a
+   * themed screen stays opaque instead of letting a translucent terminal show
+   * through.
+   */
   set(x, y, ch, fg = null, bg = null, bold = false) {
     if (!this.writeable(x, y)) return false
     const target = this.cells[y * this.width + x]
     target.ch = firstChar(ch)
     target.fg = Number.isInteger(fg) ? fg : null
-    target.bg = Number.isInteger(bg) ? bg : null
+    target.bg = Number.isInteger(bg)
+      ? bg
+      : Number.isInteger(this.defaults.bg) ? this.defaults.bg : null
     target.bold = !!bold
     return true
   }

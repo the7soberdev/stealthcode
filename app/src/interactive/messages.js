@@ -45,11 +45,15 @@ export function buildSeedEntries(messages, options = {}) {
   for (const message of recent) {
     const role = messageRole(message)
     if (role === "user") {
-      const text = messageText(message)
+      // Stored transcript text is always the operator's words. The contract
+      // frame that the engine stores with the turn becomes a render flag.
+      const { frame, body } = splitUserFrame(messageText(message))
+      const text = frame ? body : messageText(message)
       if (!text.trim()) continue
       entries.push({
         role: "user",
         text,
+        ...(frame ? { frame: true } : {}),
         sourceID: messageSourceID(message),
         meta: metaFor(message),
       })
@@ -58,8 +62,9 @@ export function buildSeedEntries(messages, options = {}) {
     if (role !== "assistant") continue
     const msgBlocks = []
     const seen = new Set()
-    for (const part of messageContentParts(message)) {
-      const block = normalizePart(part, message)
+    const parts = messageContentParts(message)
+    for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+      const block = normalizePart(parts[partIndex], message, partIndex)
       if (!block) continue
       const key = partKey(block)
       if (seen.has(key)) continue
@@ -87,6 +92,20 @@ export function buildSeedEntries(messages, options = {}) {
 }
 
 /** True when an engine user message is already visible in local state. */
+/**
+ * Split a user turn into the operator-contract frame and the operator's words.
+ * The frame is exactly what was sent to the engine, so the transcript can show
+ * it dimmed above the prompt instead of hiding it.
+ */
+export function splitUserFrame(text) {
+  const s = String(text ?? "")
+  const marker = "OPERATOR CONTRACT (authoritative"
+  if (!s.startsWith(marker)) return { frame: null, body: s }
+  const at = s.indexOf("\n\n")
+  if (at < 0) return { frame: s.split("\n"), body: "" }
+  return { frame: s.slice(0, at).split("\n"), body: s.slice(at + 2) }
+}
+
 export function hasUserMessage(state, message, options = {}) {
   const sourceID = messageSourceID(message)
   const text = messageText(message).trim()
@@ -100,5 +119,5 @@ export function hasUserMessage(state, message, options = {}) {
 }
 
 export default {
-  messageRole, messageSourceID, messageContentParts, messageText, buildSeedEntries, hasUserMessage,
+  messageRole, messageSourceID, messageContentParts, messageText, buildSeedEntries, hasUserMessage, splitUserFrame,
 }

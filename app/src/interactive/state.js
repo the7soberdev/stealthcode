@@ -178,6 +178,7 @@ export function appendMessage(state, message) {
     role: message.role,
     text: String(message.text ?? ""),
   }
+  if (message.frame) entry.frame = true
   if (message.meta && typeof message.meta === "object") entry.meta = { ...message.meta }
   if (message.sourceID !== undefined && message.sourceID !== null) entry.sourceID = String(message.sourceID)
   if (Array.isArray(message.blocks)) entry.blocks = message.blocks.map(cloneValue)

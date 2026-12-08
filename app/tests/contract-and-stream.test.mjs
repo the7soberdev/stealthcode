@@ -103,8 +103,10 @@ test("streamed partial text merges into the engine snapshot instead of duplicati
   assert.equal(merged.blocks.length, 1)
   assert.equal(merged.blocks[0].text, "Hello world")
 
-  const duplicate = mergeEngineBlocks({ blocks: [{ kind: "text", text: "Hello world" }, { kind: "text", text: "Hello world" }] }, [])
-  assert.equal(duplicate.blocks.length, 1, "duplicate keys collapse")
+  // Stability beats aggressive dedupe: two blocks that merely share words are
+  // never destroyed. Only a strict prefix extension is replaced in place.
+  const duplicates = mergeEngineBlocks({ blocks: [{ kind: "text", text: "Hello world" }, { kind: "text", text: "Hello world" }] }, [])
+  assert.equal(duplicates.blocks.length, 2, "no block is destroyed by the merge")
 })
 
 test("plugin prompt hook reads the same opt-out flag", () => {

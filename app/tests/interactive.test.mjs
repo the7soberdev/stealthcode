@@ -1523,7 +1523,7 @@ test("native image requires kitty and backdrop enabled; non-TTY never emits", ()
   assert.equal(backdropInfo().jpeg, IMAGE_SOURCE.jpeg)
 })
 
-test("native kitty backdrop leaves transcript cells transparent behind the text", () => {
+test("native kitty backdrop keeps the transcript opaque behind the text", () => {
   const regions = computeRegions(100, 24)
   const grid = new Grid(100, 24)
   const widgets = renderAll(createWidgets(), grid, regions, { ...fixture(), nativeBackdrop: true })
@@ -1539,8 +1539,10 @@ test("native kitty backdrop leaves transcript cells transparent behind the text"
       if (bg === C.high) boxed += 1
     }
   }
-  assert.ok(transparent > 100, `transparent transcript cells ${transparent}`)
-  assert.equal(opaque, 0, "no opaque transcript fill while the image is active")
+  // Glass terminals: the themed surface is opaque even while the image is
+  // placed behind it, so the user's terminal background never bleeds through.
+  assert.equal(transparent, 0, `transparent transcript cells ${transparent}`)
+  assert.ok(opaque > 100, "themed opaque transcript fill")
   assert.ok(boxed > 0, "user boxes still render on top")
   assert.ok(grid.lines().join("\n").includes("hello world"), "text still renders")
   assert.ok(!grid.lines().slice(rect.y, rect.y + rect.h).join("").includes("░"),

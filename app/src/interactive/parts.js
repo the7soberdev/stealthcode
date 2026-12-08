@@ -165,7 +165,14 @@ export function partKey(part) {
     const id = part.id ?? part.callID ?? part.name ?? hash(part.input ?? part.name ?? "")
     return `tool:${id}`
   }
-  if (kind === "reasoning" || kind === "text") return `${kind}:${hash(part.text ?? "")}`
+  if (kind === "reasoning" || kind === "text") {
+    // A part id is stable while text streams; the text hash is not, and two
+    // identical short replies would collide on it. Prefer the id when present.
+    const id = part.id ?? part.key
+    return id !== undefined && id !== null && String(id) !== ""
+      ? `${kind}:${id}`
+      : `${kind}:${hash(part.text ?? "")}`
+  }
   if (kind === "step-meta") return `step-meta:${hash([part.agent, part.model, part.elapsed, part.tokPerSec].join("|"))}`
   return `${kind}:${hash(part.text ?? part.output ?? part.name ?? "")}`
 }

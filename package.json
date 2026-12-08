@@ -28,6 +28,6 @@
     "interfaceIsVisualOnly": true
   },
   "_basePin": "opencode@2.1.2",
-  "version": "1.1.0",
+  "version": "1.1.9",
   "_basePinNote": "interface copies 2.4.2 visually, do not install newer core"
 }

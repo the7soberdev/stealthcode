@@ -882,12 +882,20 @@ function refreshTokenRate(messages) {
  * output inside `state.content`; parts.js reads top-level `content`, so lift
  * it before normalizing. Nothing is mutated.
  */
-function normalizeMessagePart(part, message) {
+function normalizeMessagePart(part, message, index = 0) {
   if (!part || typeof part !== "object") return null
   const source = { ...part }
   if (!source.content && Array.isArray(source.state?.content)) source.content = source.state.content
   if (source.output === undefined && source.state?.output !== undefined) source.output = source.state.output
-  return normalizeParts([source], assistantMeta(message))[0] || null
+  const block = normalizeParts([source], assistantMeta(message))[0] || null
+  // Stable identity for text/reasoning: the engine part index inside its
+  // message. Without it, two blocks with the same words collapsed through
+  // partKey and one of them vanished.
+  if (block && (block.kind === "text" || block.kind === "reasoning") && block.id === undefined) {
+    const messageID = messageSourceID(message)
+    if (messageID) block.id = `${messageID}:${index}`
+  }
+  return block
 }
 
 /** Replace one block in place by its part key, preserving transcript scroll. */
@@ -953,26 +961,31 @@ export function mergeEngineBlocks(current, incoming, messageID = "") {
   for (const block of incoming) {
     if (!block || typeof block !== "object") continue
     const key = partKey(block)
-    if ((next.blocks || []).some((item) => partKey(item) === key)) {
-      next = replaceBlock(next, key, block)
+    const existing = (next.blocks || []).find((item) => partKey(item) === key)
+    if (existing) {
+      if (JSON.stringify(existing) !== JSON.stringify(block)) next = replaceBlock(next, key, block)
       continue
     }
+    // A streamed SSE partial is keyed by its growing text, the engine snapshot
+    // by the whole part. Replace the partial only when the full text provably
+    // extends it and both belong to the same assistant message. Anything less
+    // certain appends: never destroy an already painted block.
     const full = String(block.text ?? "")
-    const at = full ? (next.blocks || []).findIndex((item) => {
+    const at = full && messageID ? (next.blocks || []).findIndex((item) => {
       if (!item || item.kind !== block.kind) return false
-      if (messageID && item.id && !String(item.id).startsWith(messageID)) return false
+      if (!item.id || !String(item.id).startsWith(messageID)) return false
       const partial = String(item.text ?? "")
-      return partial.length > 0 && full.startsWith(partial)
+      // Strict extension only: equal text with a different id is a distinct
+      // part of the answer, not a stale copy of it.
+      return partial.length > 0 && full.length > partial.length && full.startsWith(partial)
     }) : -1
     if (at >= 0) {
-      next = replaceBlock(next, partKey(next.blocks[at]), block)
+      const previous = next.blocks[at]
+      next = replaceBlock(next, partKey(previous), { ...block, id: previous.id ?? block.id })
       continue
     }
     next = appendBlock(next, block)
   }
-  const unique = new Map()
-  for (const block of next.blocks || []) unique.set(partKey(block), block)
-  if (unique.size !== (next.blocks || []).length) next = { ...next, blocks: [...unique.values()] }
   return next
 }
 
@@ -1782,8 +1795,9 @@ function pollReply() {
       // real messages; a global set erased the second one.
       const seen = new Set()
       const incoming = []
-      for (const part of messageContentParts(message)) {
-        const block = normalizeMessagePart(part, message)
+      const parts = messageContentParts(message)
+      for (let partIndex = 0; partIndex < parts.length; partIndex += 1) {
+        const block = normalizeMessagePart(parts[partIndex], message, partIndex)
         if (!block) continue
         const key = partKey(block)
         if (seen.has(key)) continue
@@ -2014,7 +2028,10 @@ function submit(text) {
   const localSourceID = `local:${sessionID}:${Date.now()}:${notificationSeq}`
   state = appendMessage(state, {
     role: "user",
+    // Raw words stay the stored text (copy, find, revert keep working); the
+    // frame flag renders the contract dimmed above them immediately.
     text: prompt,
+    frame: framed !== prompt,
     sourceID: localSourceID,
     meta: { agent: state.agent, mode: "auto", model: state.model },
   })
@@ -2238,6 +2255,9 @@ function anyModalOpen() {
 }
 
 function overlayState(base) {
+  // The first-run guide owns the screen: no watermark behind it, so the
+  // instructions are always readable.
+  if (onboardingOpen) return { ...base, backdrop: false, slash: { ...base.slash, open: false, accepted: true } }
   if (!anyModalOpen() && !permissionPrompt.open && !questionPrompt.open) return base
   return { ...base, slash: { ...base.slash, open: false, accepted: true } }
 }
@@ -3680,6 +3700,11 @@ export function backdropPlacementKey(rect) {
  */
 function paintBackdropImage(regions, sizeKey = "") {
   if (!NATIVE_BACKDROP) return false
+  // The guide page is opaque on purpose; a logo behind it only fights the text.
+  if (onboardingOpen) {
+    clearBackdropImage()
+    return false
+  }
   // The Claude skin paints its own corner block wordmark; no PNG behind it.
   if ((typeof state.theme === "string" ? state.theme : state.theme?.id) === "claude-code") {
     clearBackdropImage()

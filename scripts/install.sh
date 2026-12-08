@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
-# Install StealthCode v1.1.0 as a terminal command.
+# Install StealthCode v1.1.9 as a terminal command.
 # Idempotent. Never overwrites an existing key or config value.
 set -euo pipefail
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 PREFIX="${STEALTHCODE_PREFIX:-$HOME/.local/bin}"
 STATE="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
 
-printf 'StealthCode installer v1.1.0\n'
+printf 'StealthCode installer v1.1.9\n'
 printf 'repo:  %s\n' "$ROOT"
 printf 'bin:   %s\n' "$PREFIX"
 printf 'state: %s\n' "$STATE"
