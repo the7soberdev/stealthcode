@@ -110,6 +110,7 @@ log "release $STAMP — root $ROOT"
 run_preflight "cyber gates"    bash scripts/verify_cyber.sh
 run_preflight "loop gates"     bash scripts/verify_loop.sh
 run_preflight "lock verify"    bash scripts/verify_lock.sh
+run_preflight "privacy gate"   bash scripts/verify_privacy.sh
 run_preflight "unit tests"     node --test app/tests/*.test.mjs
 
 if [[ "$DRY" -eq 0 && "$FAILS" -ne 0 ]]; then

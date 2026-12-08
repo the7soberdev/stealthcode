@@ -8,9 +8,8 @@
  */
 import path from "node:path"
 import fs from "node:fs"
-import { fileURLToPath } from "node:url"
 import { turboButtonRect } from "./turbo.js"
-import { homeDir } from "./platform.js"
+import { homeDir, stateRoot } from "./platform.js"
 
 /** Painted label and reserved width (cells). */
 export const LIMITLESS_LABEL = "LIMITLESS"
@@ -100,10 +99,9 @@ export function paintLimitlessButton(grid, regions, stateValue) {
 
 function controllerPath() {
   if (process.env.LIMITLESS_CONTROLLER) return process.env.LIMITLESS_CONTROLLER
-  return path.resolve(
-    path.dirname(fileURLToPath(import.meta.url)),
-    "../../../../../spud-opencode-limitless/controller/limitless-controller.mjs",
-  )
+  // Operator-local overlay. Kept inside the isolated state root so published
+  // installs never carry a private project path.
+  return path.join(stateRoot(), "state", "limitless", "controller.mjs")
 }
 
 const listeners = new Set()

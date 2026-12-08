@@ -4,6 +4,7 @@
  */
 import test from "node:test"
 import assert from "node:assert/strict"
+import os from "node:os"
 
 process.env.STEALTHCODE_TEST = "1"
 
@@ -71,7 +72,7 @@ test("drawWelcome renders the lockup plus the rounded welcome box", () => {
   const region = { x: 1, y: 1, w: 68, h: 20 }
   const art = drawWelcome(grid, region, {
     fg: 179, fg2: 173, border: 237, text: 253, dim: 243, bg: 233,
-    cwd: "/home/kevtroneer",
+    cwd: `${os.homedir()}/public-project`,
   })
   assert.ok(art)
   const frame = grid.lines().join("\n")

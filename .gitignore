@@ -13,3 +13,17 @@ node_modules/
 dist/
 __pycache__/
 *.pyc
+
+# local credentials / runtime artifacts — never commit
+RELEASE_MANIFEST.sha256
+*.db
+*.sqlite
+*.sqlite3
+auth.json
+service.local.json
+*.pem
+*.p12
+*.pfx
+*.bak
+*.backup
+*.local.json

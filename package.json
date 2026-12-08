@@ -14,7 +14,8 @@
     "verify:cyber": "bash scripts/verify_cyber.sh",
     "verify:loop": "bash scripts/verify_loop.sh",
     "verify:lock": "bash scripts/verify_lock.sh",
-    "verify": "npm run verify:cyber && npm run verify:loop && npm run verify:lock",
+    "verify:privacy": "bash scripts/verify_privacy.sh",
+    "verify": "npm run verify:cyber && npm run verify:loop && npm run verify:lock && npm run verify:privacy",
     "generate:pages": "node scripts/capture/generate-pages.mjs",
     "capture": "node scripts/capture/capture-screenshots.mjs",
     "release": "bash scripts/package-release.sh"

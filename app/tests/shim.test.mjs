@@ -126,7 +126,7 @@ test("config guard strips 2.4-only top-level and nested keys", () => {
     automations: [{ id: "a" }],
     experimental: { model_speeds: [1, 2], part_rows: 3, keep_me: true },
     compaction: { buffer: 4000, background: true },
-    default_agent: "cobble",
+    default_agent: "builder",
   };
   const result = guardConfigForBase212(input);
   assert.equal(result.ok, true);
@@ -137,7 +137,7 @@ test("config guard strips 2.4-only top-level and nested keys", () => {
   assert.equal(result.config.experimental.keep_me, true);
   assert.equal(result.config.compaction.background, undefined);
   assert.equal(result.config.compaction.buffer, 4000);
-  assert.equal(result.config.default_agent, "cobble");
+  assert.equal(result.config.default_agent, "builder");
   assert.deepEqual(result.dropped, [
     "timezone",
     "automations",

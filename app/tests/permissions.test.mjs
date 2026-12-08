@@ -260,7 +260,7 @@ test("edition: key content check falls back to readFileSync without statSync", (
 // ── config-write guard ──────────────────────────────────────────────────────
 
 test("config write: locked edition blocked with a reason", () => {
-  const result = guardConfigWrite("locked", "config/opencode.json", { default_agent: "cobble" });
+  const result = guardConfigWrite("locked", "config/opencode.json", { default_agent: "builder" });
   assert.equal(result.allowed, false);
   assert.match(result.reason, /locked edition/);
   assert.match(result.reason, /MANIFEST\.sha256/);
@@ -270,10 +270,10 @@ test("config write: operator edition allows writes when marker and key exist", (
   const fs = fakeFs(operatorFiles());
   assert.equal(detectEdition(fs, fakePath), "operator");
   const result = guardConfigWrite(detectEdition(fs, fakePath), "config/opencode.json", {
-    default_agent: "cobble",
+    default_agent: "builder",
   });
   assert.equal(result.allowed, true);
-  assert.deepEqual(result.value, { default_agent: "cobble" });
+  assert.deepEqual(result.value, { default_agent: "builder" });
   assert.equal(fs.reads.length, 0, "no credential file was read");
 });
 
