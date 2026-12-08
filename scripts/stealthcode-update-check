@@ -1,0 +1,109 @@
+#!/usr/bin/env python3
+"""Check whether a newer StealthCode release exists. Offline-safe and cached.
+
+Exit code is always 0 on network failure: an update notice is a convenience,
+never a startup blocker. No credentials, tokens or machine identifiers are
+sent anywhere — this is two public GET requests.
+"""
+import argparse
+import json
+import os
+import pathlib
+import sys
+import time
+import urllib.request
+
+REPO_API = "https://api.github.com/repos/the7soberdev/stealthcode/releases/latest"
+REPO_RAW = "https://raw.githubusercontent.com/the7soberdev/stealthcode/main/VERSION"
+TTL_SECONDS = 6 * 60 * 60
+TIMEOUT = 2.0
+
+HERE = pathlib.Path(__file__).resolve().parent
+REPO = HERE.parent
+
+
+def parse_args():
+    p = argparse.ArgumentParser()
+    p.add_argument("--force", action="store_true", help="ignore the cache")
+    p.add_argument("--quiet", action="store_true", help="write cache but print nothing")
+    return p.parse_args()
+
+
+def local_version():
+    try:
+        return (REPO / "VERSION").read_text(encoding="utf-8").strip()
+    except OSError:
+        return "0"
+
+
+def cache_path():
+    root = os.environ.get("STEALTHCODE_ROOT") or os.path.join(os.path.expanduser("~"), ".stealthcode")
+    return pathlib.Path(root) / "state" / "update-check.json"
+
+
+def read_cache(path):
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        if isinstance(data, dict) and isinstance(data.get("latest"), str):
+            return data
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+def write_cache(path, latest):
+    try:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"latest": latest, "checkedAt": int(time.time())}, indent=2) + "\n"
+        tmp = path.with_name(path.name + ".tmp_%d" % os.getpid())
+        tmp.write_text(payload, encoding="utf-8")
+        os.chmod(tmp, 0o600)
+        os.replace(tmp, path)
+    except OSError:
+        pass
+
+
+def key(version):
+    parts = []
+    for chunk in str(version or "").lstrip("vV").split("."):
+        digits = "".join(c for c in chunk if c.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts) if parts else (0,)
+
+
+def fetch_latest():
+    for url in (REPO_API, REPO_RAW):
+        try:
+            req = urllib.request.Request(url, headers={"User-Agent": "stealthcode-update-check/1.1"})
+            with urllib.request.urlopen(req, timeout=TIMEOUT) as response:
+                body = response.read(65536).decode("utf-8", "replace").strip()
+            if not body:
+                continue
+            if url == REPO_API:
+                data = json.loads(body)
+                latest = str(data.get("tag_name") or "")
+            else:
+                latest = body.splitlines()[0].strip()
+            if latest:
+                return latest
+        except Exception:
+            continue
+    return None
+
+
+def main():
+    args = parse_args()
+    current = local_version()
+    path = cache_path()
+    cache = read_cache(path)
+    fresh = bool(cache and not args.force and time.time() - int(cache.get("checkedAt", 0)) < TTL_SECONDS)
+    latest = cache.get("latest") if fresh else fetch_latest()
+    if latest and not fresh:
+        write_cache(path, latest)
+    if latest and key(latest) > key(current) and not args.quiet:
+        print(f"StealthCode {latest} is available (installed {current}) — run 'stealthcode update'.")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

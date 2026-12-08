@@ -1,12 +1,11 @@
 #!/usr/bin/env bash
-# StealthCode CLI — v1.0.0
+# StealthCode CLI — v1.1.0
 #
 # Front layer that stays identical whether installed from this repo or run
 # locally. Once arguments are parsed it hands off to the real launcher, which
 # isolates XDG roots and starts the OpenCode 2.1.2 core.
 set -euo pipefail
 
-VERSION="1.0.0"
 # Resolve symlinked installs: ~/.local/bin/stealthcode points into this repo,
 # and a non-resolved dirname made every subcommand look in ~/.local/bin.
 SOURCE="${BASH_SOURCE[0]}"
@@ -17,6 +16,8 @@ while [[ -L "$SOURCE" ]]; do
 done
 HERE="$(cd -P "$(dirname "$SOURCE")" && pwd)"
 REPO="$(cd "$HERE/.." && pwd)"
+VERSION="$(cat "$REPO/VERSION" 2>/dev/null || echo 1.0.0)"
+VERSION="$(cat "$REPO/VERSION" 2>/dev/null || echo 1.0.0)"
 LAUNCHER="$REPO/scripts/stealthcode-launch"
 
 help() {
@@ -45,6 +46,7 @@ COMMANDS
   doctor             Check Node/OpenCode/config/plugins/MCP/lock health.
   api METHOD ROUTE   Call the isolated service API (e.g. api GET /api/command).
   guide [page]       Open the guide in the browser (support|limitless|accounts).
+  update [--check]   Check for / apply the latest public release.
   service            Manage the detached service (start|stop|status|restart).
   plugin             List, enable, disable, install or remove plugins.
   session            Export or import a session bundle (md + JSON).
@@ -88,6 +90,9 @@ case "${1:-}" in
   guide|support)
     shift
     exec bash "$REPO/scripts/stealthcode-guide" "${1:-support}" ;;
+  update)
+    shift
+    exec bash "$REPO/scripts/stealthcode-update" "${1:-}" ;;
   init)
     shift
     exec bash "$REPO/bin/stealthcode-init" "$@" ;;
@@ -120,6 +125,14 @@ case "${1:-}" in
   -c|--continue|-s|--session|--auto)
     exec "$LAUNCHER" "$@" ;;
 esac
+
+# Cached, offline-safe update notice. Only runs on normal launches, never on
+# --help/--version/subcommands, and can be disabled with STEALTHCODE_UPDATE_CHECK=0.
+if [[ "${STEALTHCODE_UPDATE_CHECK:-1}" != "0" && -x "$REPO/scripts/stealthcode-update-check" ]]; then
+  _update_notice="$("$REPO/scripts/stealthcode-update-check" 2>/dev/null || true)"
+  if [[ -n "$_update_notice" ]]; then printf '%s\n' "$_update_notice" >&2; fi
+  unset _update_notice
+fi
 
 if [[ "${STEALTHCODE_INTERFACE:-1}" == "1" && -x "$REPO/scripts/stealthcode-interface" ]]; then
   # Default: our graphical terminal interface from the repo's TUI modules.

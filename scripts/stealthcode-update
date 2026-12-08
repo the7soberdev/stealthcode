@@ -1,0 +1,42 @@
+#!/usr/bin/env bash
+# StealthCode updater — explicit, reversible, never silently replaces work.
+set -uo pipefail
+
+HERE="$(cd -P "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO="$(cd "$HERE/.." && pwd)"
+CHECK="$HERE/stealthcode-update-check"
+VERSION_FILE="$REPO/VERSION"
+CURRENT="$(cat "$VERSION_FILE" 2>/dev/null || echo 0)"
+
+case "${1:-}" in
+  --check|-c)
+    python3 "$CHECK" --force
+    exit 0
+    ;;
+  "");;
+  *)
+    printf 'usage: stealthcode update [--check]\n' >&2
+    exit 2
+    ;;
+esac
+
+if [[ -d "$REPO/.git" ]] && command -v git >/dev/null 2>&1; then
+  if [[ -n "$(git -C "$REPO" status --porcelain 2>/dev/null)" ]]; then
+    printf 'local changes detected in %s — update cancelled.\n' "$REPO" >&2
+    printf 'commit or stash them, then run: stealthcode update\n' >&2
+    exit 1
+  fi
+  printf 'updating %s ...\n' "$REPO"
+  if git -C "$REPO" pull --ff-only 2>&1; then
+    printf 'installed version: %s\n' "$(cat "$VERSION_FILE" 2>/dev/null || echo unknown)"
+    printf 'run "stealthcode doctor" to verify the updated tree.\n'
+    exit 0
+  fi
+  printf 'git pull failed — update manually from the release page.\n' >&2
+  exit 1
+fi
+
+printf 'installed: %s\n' "$CURRENT"
+printf 'this install has no git checkout. Update with:\n'
+printf '  git clone https://github.com/the7soberdev/stealthcode stealthcode\n'
+printf '  cd stealthcode && bash scripts/install.sh && stealthcode doctor\n'

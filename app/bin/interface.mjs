@@ -10,7 +10,7 @@ import fs from "node:fs"
 import http from "node:http"
 import os from "node:os"
 import path from "node:path"
-import { execFileSync, execSync } from "node:child_process"
+import { execFileSync, execSync, spawn } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 import {
@@ -66,6 +66,7 @@ import {
 } from "../src/interactive/onboarding.js"
 import { resolveDocUrl, openBrowser } from "../src/interactive/support.js"
 import { motionEnabled } from "../src/interactive/motion.js"
+import { readUpdateCache, readLocalVersion, formatUpdateNotice } from "../src/interactive/update.js"
 import {
   TURBO_LABEL, TURBO_ON_COLOR, TURBO_OFF_COLOR, TURBO_GLOW, TURBO_DISCLAIMER,
   TURBO_STATE_PATH, TURBO_CONFIG_PATH, TURBO_SOURCE_CONFIG,
@@ -5280,6 +5281,19 @@ function consumeInput(chunk) {
 
 // Pure helpers stay importable by tests; only a real terminal boots the UI.
 if (!TEST_MODE) {
+  // Update notice is cache-only: no network work on the frame path.
+  const updateText = formatUpdateNotice(readUpdateCache(STATE), readLocalVersion(ROOT))
+  if (updateText) state = setNotice(state, updateText)
+  // Refresh the cache in a detached process so the next launch knows. Never
+  // block the UI on GitHub, and never run in tests or headless input mode.
+  const checkScript = path.join(ROOT, "scripts", "stealthcode-update-check")
+  if (fs.existsSync(checkScript) && !inputTestMode) {
+    try {
+      const checker = spawn("python3", [checkScript, "--quiet"], { detached: true, stdio: "ignore" })
+      checker.on("error", () => {})
+      checker.unref()
+    } catch { /* update check is best effort */ }
+  }
   // First-run guide: shown once, then suppressed by state/onboarding.json.
   if (shouldShowOnboarding(STATE)) {
     onboardingOpen = true

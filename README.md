@@ -4,7 +4,7 @@
 [![Node](https://img.shields.io/badge/node-%3E%3D22-3c873a)](package.json)
 [![OpenCode](https://img.shields.io/badge/opencode-2.1.2%20pin-2f6feb)](package.json)
 [![Config](https://img.shields.io/badge/config-sealed%20111%20files-6e40c9)](config/lock/MANIFEST.sha256)
-[![Tests](https://img.shields.io/badge/tests-389%2F389-2ea043)](app/tests)
+[![Tests](https://img.shields.io/badge/tests-393%2F393-2ea043)](app/tests)
 
 StealthCode is an OpenCode instance distribution: a cybersecurity prompt-packet
 layer, plugins, agents, commands, gate suites, MCP server guides, local labs, and
@@ -20,7 +20,7 @@ a full custom terminal interface. This repository is the **community edition**.
 | Core engine | OpenCode **2.1.2** (`a517687`), pinned peer constraint, never installed by this repo |
 | Interface | Visual copy of OpenCode **2.4.2**; look and layout only |
 | Config | Sealed: 111 protected files, sha256 manifest, mode `0444` |
-| Tests | 389/389 last recorded (`node --test app/tests/*.test.mjs`) |
+| Tests | 393/393 last recorded (`node --test app/tests/*.test.mjs`) |
 | Gates | `verify_cyber.sh` 30/30, `verify_loop.sh` 11/11, `verify_lock.sh` 111 files / 0 FAIL |
 | Telemetry | None. No analytics, no phone-home, no license check |
 | State | Local only: `~/.stealthcode/{config,data,state,cache}` |
@@ -53,7 +53,7 @@ cd stealthcode
 bash scripts/install.sh          # installs the `stealthcode` command
 export PATH="$HOME/.local/bin:$PATH"
 
-stealthcode --version            # stealthcode 1.0.0
+stealthcode --version            # stealthcode 1.1.0
 stealthcode doctor               # Node, OpenCode, config, plugins, MCP, lock
 stealthcode                      # launch the interface
 ```
@@ -125,6 +125,15 @@ sealed manifest, the service port, and the gate scripts. It exits nonzero on a
 hard failure.
 
 See `INSTALL.md`, `docs/API_KEYS.md`, and `docs/MCP_GUIDE.md` for detail.
+
+## Updates
+
+The CLI checks GitHub once every six hours and prints a one-line notice when a
+newer public release exists; the TUI shows the same notice in its status line.
+Run `stealthcode update --check` to force a check, or `stealthcode update` to
+fast-forward a clean git checkout (a non-git install gets exact download steps).
+The check is cached, offline-safe, credential-free, and disabled with
+`STEALTHCODE_UPDATE_CHECK=0`. See [`docs/UPDATE_POLICY.md`](docs/UPDATE_POLICY.md).
 
 ## Profiles
 

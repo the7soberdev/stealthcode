@@ -1,4 +1,4 @@
-# StealthCode CLI — v1.0.0
+# StealthCode CLI — v1.1.0
 
 `stealthcode` works identically from a published install and from a local checkout. The front layer (`bin/stealthcode`) handles StealthCode's own commands, then hands off to `scripts/stealthcode-launch`, which isolates config/data/state/cache and starts the pinned OpenCode 2.1.2 core.
 
@@ -7,7 +7,7 @@
 | Command | What it does |
 |---|---|
 | `stealthcode` | Start with the graphical interface (isolated instance) |
-| `stealthcode --version` / `-v` | Print `stealthcode 1.0.0` — StealthCode's version, not the core's |
+| `stealthcode --version` / `-v` | Print `stealthcode 1.1.0` — StealthCode's version, not the core's |
 | `stealthcode --help` / `-h` | Full help |
 | `stealthcode --no-ui` / `--serve` | Headless: v2 API + MCP + agents, no TUI and no web UI |
 | `stealthcode -p "prompt"` / `--prompt` | One prompt, no interface |
@@ -18,6 +18,7 @@
 | `stealthcode doctor` | Health check for Node, config, engine, service, profile, and lock |
 | `stealthcode api METHOD ROUTE` | Call the isolated service API directly (`GET /api/command`) |
 | `stealthcode guide [support\|limitless\|accounts]` | Open the bundled full guide in the browser (or the hosted URL when configured) |
+| `stealthcode update [--check]` | Check for / apply the latest public release |
 | `stealthcode profile list` | List the 11 profile presets and mark the active one |
 | `stealthcode profile use NAME` | Activate a preset and write `$STATE/state/opencode/profile.json` |
 | `stealthcode profile show` / `mode` / `reset` / `path` | Inspect, set the packet mode, clear, or print the state path |
@@ -50,7 +51,7 @@ server password <one-time>
 
 No TUI or web UI is loaded. MCP servers and agents still initialize from the isolated config. Set `STEALTHCODE_ROOT` to change the state directory.
 
-## Why `--version` is 1.0.0
+## Why `--version` is the StealthCode version
 
 The old local launcher forwarded `-v`/`--version` straight to the OpenCode binary, which returned the core's version. The new front layer intercepts it and prints StealthCode's own version. The core version is always 2.1.2 (see `package.json` `stealthcode.opencode`); the interface visually copies 2.4.2 but does not install or run a newer core.
 
@@ -59,7 +60,7 @@ The old local launcher forwarded `-v`/`--version` straight to the OpenCode binar
 ```bash
 bash scripts/install.sh          # installs to ~/.local/bin by default
 export PATH="$HOME/.local/bin:$PATH"
-stealthcode --version            # stealthcode 1.0.0
+stealthcode --version            # stealthcode 1.1.0
 stealthcode init                 # first-run profile and checks
 stealthcode doctor               # verify the install
 ```
