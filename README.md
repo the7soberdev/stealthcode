@@ -53,7 +53,7 @@ cd stealthcode
 bash scripts/install.sh          # installs the `stealthcode` command
 export PATH="$HOME/.local/bin:$PATH"
 
-stealthcode --version            # stealthcode 1.1.9
+stealthcode --version            # stealthcode 1.1.10
 stealthcode doctor               # Node, OpenCode, config, plugins, MCP, lock
 stealthcode                      # launch the interface
 ```

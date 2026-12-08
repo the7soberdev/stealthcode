@@ -17,7 +17,7 @@ const { splitUserFrame } = await import("../src/interactive/messages.js")
 const { BACKDROP_COLORS } = await import("../src/interactive/backdrop.js")
 const {
   resetInputForTests, feedInput, mergeEngineBlocks, renderFrameForTests,
-  injectOnboardingForTests,
+  injectOnboardingForTests, SCREEN_ENTER, SCREEN_LEAVE,
 } = await import("../bin/interface.mjs")
 
 test("splitUserFrame separates the contract from the operator's words", () => {
@@ -91,4 +91,14 @@ test("the guide page suppresses the backdrop watermark", () => {
   injectOnboardingForTests({ open: false })
   const normal = renderFrameForTests({ width: 100, height: 30 })
   assert.ok(normal.grid.cells.filter(isBackdrop).length > 0, "watermark still renders normally")
+})
+
+test("the TUI owns an alternate screen and disables autowrap while running", () => {
+  // Old shell output can never mix into the interface, and writing the last
+  // column cannot scroll the display out from under the diff renderer.
+  assert.ok(SCREEN_ENTER.includes("\x1b[?1049h"), "enters the alternate screen")
+  assert.ok(SCREEN_ENTER.includes("\x1b[?7l"), "disables autowrap")
+  assert.ok(SCREEN_ENTER.includes("\x1b[2J"), "starts from a clean canvas")
+  assert.ok(SCREEN_LEAVE.includes("\x1b[?7h"), "restores autowrap")
+  assert.ok(SCREEN_LEAVE.includes("\x1b[?1049l"), "returns to the shell screen")
 })

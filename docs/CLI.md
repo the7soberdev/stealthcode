@@ -1,4 +1,4 @@
-# StealthCode CLI — v1.1.9
+# StealthCode CLI — v1.1.10
 
 `stealthcode` works identically from a published install and from a local checkout. The front layer (`bin/stealthcode`) handles StealthCode's own commands, then hands off to `scripts/stealthcode-launch`, which isolates config/data/state/cache and starts the pinned OpenCode 2.1.2 core.
 
@@ -7,7 +7,7 @@
 | Command | What it does |
 |---|---|
 | `stealthcode` | Start with the graphical interface (isolated instance) |
-| `stealthcode --version` / `-v` | Print `stealthcode 1.1.9` — StealthCode's version, not the core's |
+| `stealthcode --version` / `-v` | Print `stealthcode 1.1.10` — StealthCode's version, not the core's |
 | `stealthcode --help` / `-h` | Full help |
 | `stealthcode --no-ui` / `--serve` | Headless: v2 API + MCP + agents, no TUI and no web UI |
 | `stealthcode -p "prompt"` / `--prompt` | One prompt, no interface |
@@ -60,7 +60,7 @@ The old local launcher forwarded `-v`/`--version` straight to the OpenCode binar
 ```bash
 bash scripts/install.sh          # installs to ~/.local/bin by default
 export PATH="$HOME/.local/bin:$PATH"
-stealthcode --version            # stealthcode 1.1.9
+stealthcode --version            # stealthcode 1.1.10
 stealthcode init                 # first-run profile and checks
 stealthcode doctor               # verify the install
 ```

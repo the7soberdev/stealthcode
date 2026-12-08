@@ -16,9 +16,9 @@ test("CLI is executable", () => {
   assert.equal(fs.statSync(CLI).mode & 0o111, 0o111)
 })
 
-test("--version prints stealthcode 1.1.9, not the core version", () => {
-  assert.match(run("--version"), /^stealthcode 1\.1\.9\n$/)
-  assert.match(run("-v"), /^stealthcode 1\.1\.9\n$/)
+test("--version prints stealthcode 1.1.10, not the core version", () => {
+  assert.match(run("--version"), /^stealthcode 1\.1\.10\n$/)
+  assert.match(run("-v"), /^stealthcode 1\.1\.10\n$/)
 })
 
 test("--help lists all documented commands and the no-ui mode", () => {
@@ -30,7 +30,7 @@ test("--help lists all documented commands and the no-ui mode", () => {
 
 test("version in package.json matches the CLI", () => {
   const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, "package.json"), "utf8"))
-  assert.equal(pkg.version, "1.1.9")
+  assert.equal(pkg.version, "1.1.10")
   assert.equal(pkg.bin.stealthcode, "bin/stealthcode")
   assert.equal(pkg.stealthcode.opencode, "2.1.2")
   assert.equal(pkg.stealthcode.install, false)

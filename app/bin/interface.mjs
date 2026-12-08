@@ -4141,6 +4141,28 @@ function handleMouse(button, x, y, { motion = false, released = false, shift = f
   frame()
 }
 
+// Terminal screen management. The TUI owns a private alternate screen and
+// disables autowrap while it runs: leftover shell output (help text, old
+// commands) can then never mix with the interface, and a write to the last
+// column cannot scroll the display out from under the diff renderer.
+export const SCREEN_ENTER = "\x1b[?1049h\x1b[?7l\x1b[2J\x1b[H"
+export const SCREEN_LEAVE = "\x1b[?7h\x1b[?1049l"
+let screenEntered = false
+
+export function enterScreen(writeFn = write) {
+  if (screenEntered) return false
+  writeFn(SCREEN_ENTER)
+  screenEntered = true
+  return true
+}
+
+export function leaveScreen(writeFn = write) {
+  if (!screenEntered) return false
+  writeFn(SCREEN_LEAVE)
+  screenEntered = false
+  return true
+}
+
 function quit() {
   quitRequests += 1
   if (inputTestMode || TEST_MODE) return
@@ -4155,6 +4177,7 @@ function quit() {
   syncQueuedState()
   if (isTTY) process.stdin.setRawMode(false)
   write("\x1b[0m\x1b[?25h\x1b[?1002l\x1b[?1003l\x1b[?1015l\x1b[?1006l\x1b[?2004l")
+  leaveScreen()
   process.exit(0)
 }
 
@@ -5325,6 +5348,7 @@ if (!TEST_MODE) {
     onboardingSelected = 0
   }
   if (isTTY) {
+    enterScreen()
     process.stdin.setRawMode(true)
     write("\x1b[?1002h\x1b[?1003h\x1b[?1015h\x1b[?1006h\x1b[?2004h\x1b[?25l")
   }
@@ -5332,6 +5356,8 @@ if (!TEST_MODE) {
   process.stdin.on("data", consumeInput)
   process.on("SIGWINCH", () => frame())
   process.on("exit", clearBackdropImage)
+  // A crash or signal must still hand the terminal back to the shell.
+  process.on("exit", () => { try { leaveScreen() } catch {} })
 
   // One cheap idle repaint drives the caret phase. It stops itself while a
   // turn is running (that path already has a 100ms timer) and is disabled on
