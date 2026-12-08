@@ -69,7 +69,9 @@ else
 fi
 
 # G4 - slash commands discoverable through the running service
-CMD_CHECK=$(timeout 30 "$SC_BIN" api GET /api/command 2>/dev/null | python3 -c '
+# 60s: the launcher round-trip can exceed 30s while the engine is serving a
+# long turn. A gate timeout is not a missing command.
+CMD_CHECK=$(timeout 60 "$SC_BIN" api GET /api/command 2>/dev/null | python3 -c '
 import sys, json
 raw = sys.stdin.read()
 try:

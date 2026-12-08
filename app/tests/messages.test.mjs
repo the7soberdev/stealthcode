@@ -50,3 +50,20 @@ test("user dedupe uses source IDs and pending confirmation", () => {
     hasPending: (text) => text === "hi",
   }), true)
 })
+
+test("a newest-first engine page yields the newest N entries in order", () => {
+  const page = [
+    { id: "m5", role: "assistant", time: { created: 5 }, content: [part("five")] },
+    { id: "m4", role: "user", time: { created: 4 }, content: [part("four")] },
+    { id: "m3", role: "assistant", time: { created: 3 }, content: [part("three")] },
+    { id: "m2", role: "user", time: { created: 2 }, content: [part("two")] },
+    { id: "m1", role: "assistant", time: { created: 1 }, content: [part("one")] },
+  ]
+  const result = buildSeedEntries(page, {
+    limit: 2,
+    normalizePart: (p) => ({ kind: "text", text: p.text }),
+  })
+  assert.deepEqual(result.entries.map((entry) => entry.sourceID), ["m4", "m5"])
+  assert.equal(result.entries[0].text, "four")
+  assert.deepEqual(result.entries[1].blocks.map((block) => block.text), ["five"])
+})

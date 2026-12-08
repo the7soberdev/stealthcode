@@ -39,7 +39,19 @@ export function buildSeedEntries(messages, options = {}) {
   const limit = Number.isFinite(options.limit) ? Math.max(0, options.limit) : list.length
   const normalizePart = typeof options.normalizePart === "function" ? options.normalizePart : (part) => part
   const metaFor = typeof options.metaFor === "function" ? options.metaFor : () => ({})
-  const recent = limit ? list.slice(-limit) : []
+  // Explicit order: callers may pass a newest-first engine page. Sorting by
+  // time.created (stable when equal or missing) makes `slice(-limit)` mean
+  // "newest N, in order" instead of "oldest N of the page, reversed".
+  const ordered = list
+    .map((message, index) => ({ message, index, at: Number(message?.time?.created) }))
+    .sort((a, b) => {
+      const at = Number.isFinite(a.at)
+      const bt = Number.isFinite(b.at)
+      if (at && bt && a.at !== b.at) return a.at - b.at
+      return a.index - b.index
+    })
+    .map((entry) => entry.message)
+  const recent = limit ? ordered.slice(-limit) : ordered
   const entries = []
   const blocks = []
   for (const message of recent) {

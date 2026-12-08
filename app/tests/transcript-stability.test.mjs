@@ -18,6 +18,8 @@ const { BACKDROP_COLORS } = await import("../src/interactive/backdrop.js")
 const {
   resetInputForTests, feedInput, mergeEngineBlocks, renderFrameForTests,
   injectOnboardingForTests, SCREEN_ENTER, SCREEN_LEAVE,
+  fetchSessionMessages, injectTabsForTests, injectSessionsForTests,
+  closeTabForTests, transportCalls,
 } = await import("../bin/interface.mjs")
 
 test("splitUserFrame separates the contract from the operator's words", () => {
@@ -101,4 +103,49 @@ test("the TUI owns an alternate screen and disables autowrap while running", () 
   assert.ok(SCREEN_ENTER.includes("\x1b[2J"), "starts from a clean canvas")
   assert.ok(SCREEN_LEAVE.includes("\x1b[?7h"), "restores autowrap")
   assert.ok(SCREEN_LEAVE.includes("\x1b[?1049l"), "returns to the shell screen")
+})
+
+test("history pages are read newest-first and returned oldest-first", () => {
+  const routes = []
+  const transport = (method, route) => {
+    routes.push(route)
+    if (!route.includes("cursor=")) {
+      return {
+        data: [{ id: "m3", time: { created: 3 } }, { id: "m2", time: { created: 2 } }],
+        cursor: { next: "CURSOR1" },
+      }
+    }
+    return { data: [{ id: "m1", time: { created: 1 } }], cursor: {} }
+  }
+  const out = fetchSessionMessages("ses_x", transport)
+  assert.deepEqual(out.map((m) => m.id), ["m1", "m2", "m3"])
+  assert.equal(routes.length, 2)
+  assert.ok(routes[0].includes("limit=200"))
+  assert.ok(routes[1].includes("cursor=CURSOR1"))
+})
+
+test("an unreadable history is null, never an empty transcript", () => {
+  assert.equal(fetchSessionMessages("ses_x", () => ({})), null)
+  // A genuinely empty session answers with a page, so the transcript clears.
+  assert.deepEqual(fetchSessionMessages("ses_x", () => ({ data: [] })), [])
+})
+
+test("closing a tab keeps the session available in the picker list", () => {
+  resetInputForTests()
+  injectTabsForTests([{ name: "a", id: "ses_a" }, { name: "b", id: "ses_b" }])
+  injectSessionsForTests([{ id: "ses_a" }, { id: "ses_b" }])
+  const snap = closeTabForTests(0)
+  assert.ok(snap.sessions.includes("ses_a"), "closed session must stay listed")
+})
+
+test("closing the last tab does not mint an empty session", () => {
+  resetInputForTests()
+  injectTabsForTests([{ name: "only", id: "ses_only" }])
+  injectSessionsForTests([{ id: "ses_only" }])
+  const creates = () => transportCalls.filter((c) => c.method === "POST" && c.route === "/api/session").length
+  const before = creates()
+  const snap = closeTabForTests(0)
+  assert.equal(creates(), before, "no POST /api/session on close")
+  assert.equal(snap.sessionPicker.sessionID, "")
+  assert.equal(snap.tabs.length, 0)
 })

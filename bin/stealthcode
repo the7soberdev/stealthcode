@@ -122,7 +122,22 @@ case "${1:-}" in
   -p|--prompt)
     shift
     exec "$LAUNCHER" --prompt "$@" ;;
-  -c|--continue|-s|--session|--auto)
+  -c|--continue)
+    shift
+    # The interface restores the last session by default; -c is explicit.
+    if [[ -x "$REPO/scripts/stealthcode-interface" ]]; then
+      exec "$REPO/scripts/stealthcode-interface" "$@"
+    fi
+    exec "$LAUNCHER" --continue "$@" ;;
+  -s|--session)
+    shift
+    export STEALTHCODE_SESSION="${1:-}"
+    [[ $# -gt 0 ]] && shift
+    if [[ -x "$REPO/scripts/stealthcode-interface" ]]; then
+      exec "$REPO/scripts/stealthcode-interface" "$@"
+    fi
+    exec "$LAUNCHER" --session "$STEALTHCODE_SESSION" "$@" ;;
+  --auto)
     exec "$LAUNCHER" "$@" ;;
 esac
 

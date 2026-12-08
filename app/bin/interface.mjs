@@ -88,9 +88,17 @@ function logGui(message) {
   } catch {}
 }
 const PINNED_FILE = path.join(STATE, "pinned-sessions.json")
+// Where the operator left off. Reopening lands there instead of on whichever
+// session happens to have the newest timestamp (often an unused empty one).
+const LAST_SESSION_FILE = path.join(STATE, "state", "last-session.json")
 
 const MAX_TABS = 6
-const TRANSCRIPT_LIMIT = 8
+// The engine serves messages newest-first: default page 50, max 200, with a
+// `cursor.next` for older pages. Seeding reads chronological history; the live
+// poll only needs the newest page.
+const MESSAGE_PAGE_LIMIT = 200
+const SEED_PAGE_CAP = 3
+const POLL_WINDOW = 50
 // Used only when /api/model does not publish a real limit for the active model.
 export const CONTEXT_WINDOW_FALLBACK = 200_000
 const TEST_MODE = process.env.STEALTHCODE_TEST === "1"
@@ -594,6 +602,8 @@ export function inputSnapshot() {
       sessionID,
     },
     mcpModal: { open: mcpModal.open, selected: mcpModal.selected, add: mcpModal.add, addStep: mcpModal.addStep },
+    tabs: (state.tabs || []).map((tab) => ({ name: tab.name, id: tab.id })),
+    sessions: (sessions || []).map((entry) => String(entry?.id ?? "")),
     helpModal: { open: helpModal.open, selected: helpModal.selected, query: helpModal.query },
     mentionMenu: { open: mentionMenu.open, selected: mentionMenu.selected },
     shellMode,
@@ -1224,17 +1234,35 @@ function loadMcp() {
   state = setMCP(state, rows)
 }
 
+/**
+ * Full session history in chronological order, or null when the engine did
+ * not answer. The API is newest-first with a `cursor.next` for older pages, so
+ * pages are read newest-to-oldest and then reversed as a whole.
+ */
+export function fetchSessionMessages(id, transport = promptTransport) {
+  const pages = []
+  let cursor = ""
+  for (let page = 0; page < SEED_PAGE_CAP; page += 1) {
+    const query = new URLSearchParams({ limit: String(MESSAGE_PAGE_LIMIT) })
+    if (cursor) query.set("cursor", cursor)
+    const response = transport("GET", `/api/session/${id}/message?${query}`)
+    if (!Array.isArray(response?.data)) return null
+    pages.push(response.data)
+    cursor = String(response?.cursor?.next || "")
+    if (!cursor || !response.data.length) break
+  }
+  return pages.reverse().flatMap((page) => [...page].reverse())
+}
+
 function seedMessages(id) {
-  let messages = []
-  try {
-    const response = api("GET", `/api/session/${id}/message`)
-    messages = Array.isArray(response?.data) ? response.data : []
-  } catch {
-    return []
+  const messages = fetchSessionMessages(id)
+  if (messages === null) {
+    // Keep whatever is on screen: an unreadable history is not an empty one.
+    state = setNotice(state, "history unavailable — keeping the current transcript")
+    return null
   }
   refreshTokenRate(messages)
   const seeded = buildSeedEntries(messages, {
-    limit: TRANSCRIPT_LIMIT,
     normalizePart: normalizeMessagePart,
     metaFor: (message) => (messageRole(message) === "user"
       ? { agent: state.agent, model: state.model }
@@ -1253,7 +1281,8 @@ function seedMessages(id) {
   liveParts = new Map(seeded.blocks.map((block) => [partKey(block), block]))
   state = setBlocks(state, id, [])
   state = setTranscriptScroll(state, 0)
-  knownAssistants = messages.filter((m) => {
+  // Same window the live poll reads, so completion detection stays in sync.
+  knownAssistants = messages.slice(-POLL_WINDOW).filter((m) => {
     const role = m?.role || m?.type
     return role === "assistant" && Array.isArray(m?.content) && m.content.length > 0
   }).length
@@ -1439,6 +1468,24 @@ function loadPinnedSessions() {
   } catch { /* no pinned file yet */ }
 }
 
+function loadLastSession() {
+  try {
+    const raw = JSON.parse(fs.readFileSync(LAST_SESSION_FILE, "utf8"))
+    return typeof raw?.sessionID === "string" ? raw.sessionID : ""
+  } catch {
+    return ""
+  }
+}
+
+function saveLastSession(id) {
+  const value = String(id ?? "").trim()
+  if (!value || inputTestMode) return
+  try {
+    fs.mkdirSync(path.dirname(LAST_SESSION_FILE), { recursive: true })
+    fs.writeFileSync(LAST_SESSION_FILE, `${JSON.stringify({ sessionID: value }, null, 2)}\n`, { mode: 0o600 })
+  } catch { /* best effort */ }
+}
+
 function savePinnedSessions() {
   if (inputTestMode) return
   try {
@@ -1483,11 +1530,13 @@ async function boot() {
   loadPinnedSessions()
   startNotificationTimer()
   let effortApplied = false
+  let listOK = true
   try {
-    const response = api("GET", "/api/session")
+    const response = api("GET", "/api/session?limit=200")
     sessions = Array.isArray(response?.data) ? response.data : []
   } catch (error) {
     sessions = []
+    listOK = false
     logGui(`boot GET /api/session FAILED: ${error?.stack || error?.message || error}`)
   }
   for (const pid of pinnedSessions) {
@@ -1504,15 +1553,28 @@ async function boot() {
     if (ap !== bp) return bp - ap
     return (Number(b?.time?.updated) || 0) - (Number(a?.time?.updated) || 0)
   })
-  const usable = sessions.filter((entry) => entry && (entry.title || entry.id)).slice(0, MAX_TABS)
+  // Resolve the forced / last session BEFORE the tab cap: a session outside
+  // the six newest must still win.
+  const usable = sessions.filter((entry) => entry && (entry.title || entry.id))
   const forced = process.env.STEALTHCODE_SESSION || ""
-  const active = (forced && usable.find((entry) => entry.id === forced)) || usable[0] || null
-  state = setTabs(state, usable.map((entry) => ({
+  const wanted = forced || loadLastSession()
+  let active = (wanted && sessions.find((entry) => entry.id === wanted)) || null
+  if (wanted && !active) {
+    try {
+      const res = api("GET", `/api/session/${wanted}`)
+      if (res?.data?.id) { active = res.data; sessions = [active, ...sessions] }
+    } catch {}
+  }
+  active = active || usable[0] || null
+  const visible = active
+    ? [active, ...usable.filter((entry) => entry.id !== active.id)].slice(0, MAX_TABS)
+    : usable.slice(0, MAX_TABS)
+  state = setTabs(state, visible.map((entry) => ({
     name: String(entry.title || entry.id),
     id: entry.id,
     pinned: pinnedSessions.has(entry.id),
   })))
-  sessionIDs = usable.map((entry) => entry.id)
+  sessionIDs = visible.map((entry) => entry.id)
   if (active) {
     const index = sessionIDs.indexOf(active.id)
     state = selectTab(state, Math.max(0, index))
@@ -1524,11 +1586,14 @@ async function boot() {
     if (!effortApplied) state = setNotice(state, `engine session ${sessionID.slice(0, 18)}`)
     await refreshContext(sessionID, active, messages, true)
   }
-  // A forced/stale STEALTHCODE_SESSION that is not in the session list must
-  // not block creation of a fresh engine session.
-  if (!active) sessionID = ""
-  ensureSession()
-  if (!sessionID) armAttachRetry()
+  if (!active) {
+    sessionID = ""
+    // Only create a session when the engine positively has none. A failed
+    // list must retry the list, never mint an empty session that would then
+    // win the next boot selection.
+    if (listOK) ensureSession()
+    else armAttachRetry()
+  }
   if (!effortApplied && sessionID) {
     const fallback = configuredModel()
     ensureDefaultEffort({
@@ -1551,10 +1616,12 @@ async function boot() {
 function switchTab(index) {
   if (!state.tabs.length) return
   const next = Math.max(0, Math.min(state.tabs.length - 1, index))
-  if (next === state.activeTab) return
-  detachSessionRuntime()
+  // Re-selecting the active tab from the picker must still re-seed: its
+  // transcript may have been cleared by a close or a failed history read.
+  if (next !== state.activeTab) detachSessionRuntime()
   state = selectTab(state, next)
-  sessionID = sessionIDs[next] || sessionID
+  sessionID = sessionIDs[next] || ""
+  if (sessionID) saveLastSession(sessionID)
   const session = sessions.find((entry) => entry.id === sessionID)
   let effortNotice = ""
   if (session) {
@@ -1587,7 +1654,8 @@ function closeTab(index) {
   if (closingActive) detachSessionRuntime()
   const nextTabs = tabs.filter((_, i) => i !== index)
   const nextIDs = sessionIDs.filter((_, i) => i !== index)
-  sessions = sessions.filter((entry) => entry?.id !== removed?.id)
+  // The engine row stays: closing a tab must not hide the session from the
+  // picker for the rest of the run.
   let next = state.activeTab
   if (next > index) next -= 1
   next = Math.max(0, Math.min(next, nextTabs.length - 1))
@@ -1600,8 +1668,9 @@ function closeTab(index) {
     state = setBlocks(state, "", [])
     liveParts = new Map()
     stopEventStream()
-    ensureSession()
-    state = setNotice(state, `closed ${removed?.name || "session"} — new session opened`)
+    // No empty session is minted here: it would carry the newest timestamp
+    // and win the next boot. submit() creates one on demand.
+    state = setNotice(state, `closed ${removed?.name || "session"} — press enter to start a new session`)
     return
   }
   state = selectTab(state, next)
@@ -1615,6 +1684,7 @@ function closeTab(index) {
     state = setPanelTitle(state, `${session.title || "session"} review`)
     setActiveModelFromSession(session)
   }
+  if (sessionID) saveLastSession(sessionID)
   seedMessages(sessionID)
   if (!inputTestMode && sessionID) startEventStream()
   notify(`closed ${removed?.name || "session"} — session kept`, "info")
@@ -1631,6 +1701,7 @@ function newSession() {
     return
   }
   sessionID = id
+  saveLastSession(id)
   state = setTabs(state, [...state.tabs, { name: "new session", id }])
   sessionIDs = [...sessionIDs, id]
   state = selectTab(state, state.tabs.length - 1)
@@ -1767,7 +1838,10 @@ function pollReply() {
     const response = api("GET", `/api/session/${pollSession}/message`)
     if (sessionID !== pollSession) return
     const messages = Array.isArray(response?.data) ? response.data : []
-    const assistants = messages.filter((m) => (m?.role || m?.type) === "assistant")
+    // The engine page is newest-first. Work oldest->newest so windowing and
+    // "latest assistant" mean the same thing as in the seeded history.
+    const windowMessages = messages.slice(0, POLL_WINDOW).reverse()
+    const assistants = windowMessages.filter((m) => (m?.role || m?.type) === "assistant")
     const last = assistants.at(-1)
     const model = last?.modelID || last?.model?.id || last?.model
     if (typeof model === "string") {
@@ -1775,15 +1849,15 @@ function pollReply() {
       state = setModel(state, `${model}${activeModel.variant ? ` · ${activeModel.variant}` : ""}`)
     }
     const session = sessions.find((entry) => entry.id === pollSession) || { model }
-    void refreshContext(pollSession, session, messages, true)
-    refreshTokenRate(messages)
+    void refreshContext(pollSession, session, windowMessages, true)
+    refreshTokenRate(windowMessages)
 
     // Rebuild the ordered part stream. New parts are appended; changed parts
     // (tool running -> completed, fresh output) replace their card in place.
     let changed = false
     // Same window as seeding: older history is already rendered, and pulling
     // it back here would append stale parts below the live reply.
-    for (const message of messages.slice(-TRANSCRIPT_LIMIT)) {
+    for (const message of windowMessages) {
       const role = messageRole(message)
       // A user turn is one bubble, not one per content part.
       if (role === "user") {
@@ -1837,7 +1911,21 @@ function armAttachRetry() {
       clearInterval(attachTimer); attachTimer = null
       return
     }
-    ensureSession()
+    let list = null
+    try { list = api("GET", "/api/session?limit=200")?.data } catch {}
+    if (!Array.isArray(list)) return
+    if (list.length) {
+      sessions = list
+      const latest = list[0]
+      sessionID = String(latest.id)
+      sessionIDs = [...sessionIDs, sessionID]
+      state = setTabs(state, [...state.tabs, { name: String(latest.title || latest.id), id: sessionID }])
+      state = selectTab(state, state.tabs.length - 1)
+      setActiveModelFromSession(latest)
+      saveLastSession(sessionID)
+    } else {
+      ensureSession()
+    }
     if (sessionID) {
       clearInterval(attachTimer); attachTimer = null
       seedMessages(sessionID)
@@ -3224,9 +3312,11 @@ function filteredSessionRows() {
 }
 
 function openSessionPicker() {
-  if (!inputTestMode && !sessions.length) {
+  // Always refresh: a tab close used to leave this list stale, hiding the
+  // session the operator just closed.
+  if (!inputTestMode) {
     try {
-      const res = api("GET", "/api/session")
+      const res = api("GET", "/api/session?limit=200")
       if (Array.isArray(res?.data)) sessions = res.data
     } catch {}
   }
@@ -3249,6 +3339,7 @@ function applySessionSelection() {
     // Register the adopted session as a real tab so tabs, model identity and
     // SSE all follow the same session.
     sessionID = row.id
+    saveLastSession(sessionID)
     sessionIDs = [...sessionIDs, sessionID]
     state = setTabs(state, [...state.tabs, { name: String(row.title || row.id), id: sessionID }])
     state = selectTab(state, state.tabs.length - 1)
@@ -4166,6 +4257,7 @@ export function leaveScreen(writeFn = write) {
 function quit() {
   quitRequests += 1
   if (inputTestMode || TEST_MODE) return
+  saveLastSession(sessionID)
   // Never call stopThinking() here: it shifts a queued prompt and POSTs it
   // immediately before process.exit(0).
   if (thinkTimer) clearInterval(thinkTimer)
