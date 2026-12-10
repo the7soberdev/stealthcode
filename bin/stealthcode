@@ -19,6 +19,10 @@ REPO="$(cd "$HERE/.." && pwd)"
 VERSION="$(cat "$REPO/VERSION" 2>/dev/null || echo 1.0.0)"
 VERSION="$(cat "$REPO/VERSION" 2>/dev/null || echo 1.0.0)"
 LAUNCHER="$REPO/scripts/stealthcode-launch"
+# Prefer Node >=22 (nvm) over the system Node 18: doctor/plugins require it.
+if [[ -d "$HOME/.nvm/versions/node/v22.23.3/bin" ]]; then
+  export PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+fi
 
 help() {
   cat <<EOF

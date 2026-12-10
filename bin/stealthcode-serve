@@ -9,6 +9,10 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STEALTH_ROOT="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"
 OC_BIN="${STEALTHCODE_BIN:-$HOME/.opencode/bin/opencode}"
 PROXY="${EGRESS_PROXY:-http://127.0.0.1:8899}"
+# Prefer Node >=22 (nvm) over the system Node 18: doctor/plugins require it.
+if [[ -d "$HOME/.nvm/versions/node/v22.23.3/bin" ]]; then
+  export PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+fi
 
 if [[ ! -x "$OC_BIN" ]]; then
   printf 'engine: OpenCode binary not found at %s\n' "$OC_BIN" >&2
@@ -103,11 +107,27 @@ export OPENCODE_DISABLE_CLAUDE_CODE=1
 
 # Provider traffic goes through the rotator. Local MCP servers, the local
 # LLM on the LAN, and loopback stay direct so nothing internal breaks.
-export HTTP_PROXY="$PROXY"
-export HTTPS_PROXY="$PROXY"
-export http_proxy="$PROXY"
-export https_proxy="$PROXY"
-export NO_PROXY="localhost,127.0.0.1,::1,192.0.2.0/24,192.0.2.0/10"
+# Fail-safe: never point the engine at a dead proxy (that bricks every
+# model with ConnectionRefused). Wait briefly for the egress proxy, then
+# fall back to direct egress instead.
+_proxy_hostport="${PROXY#*://}"; _proxy_hostport="${_proxy_hostport%%/*}"
+_proxy_port="${_proxy_hostport##*:}"
+_proxy_up=0
+for _i in $(seq 1 20); do
+  if (exec 3<>"/dev/tcp/127.0.0.1/$_proxy_port") 2>/dev/null; then _proxy_up=1; break; fi
+  sleep 0.5
+done
+if [[ "$_proxy_up" == "1" ]]; then
+  export HTTP_PROXY="$PROXY"
+  export HTTPS_PROXY="$PROXY"
+  export http_proxy="$PROXY"
+  export https_proxy="$PROXY"
+else
+  printf 'engine: egress proxy %s unreachable, using direct egress\n' "$PROXY" >&2
+  unset HTTP_PROXY HTTPS_PROXY http_proxy https_proxy ALL_PROXY all_proxy
+fi
+unset _proxy_hostport _proxy_port _proxy_up _i
+export NO_PROXY="localhost,127.0.0.1,::1,192.168.1.2,192.168.0.0/16"
 export no_proxy="$NO_PROXY"
 
 cd "$ROOT"

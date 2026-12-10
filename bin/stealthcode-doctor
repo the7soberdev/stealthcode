@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 # StealthCode doctor — fast environment and config health check.
 set -uo pipefail
+# Prefer Node >=22 (nvm) over the system Node 18: doctor/plugins require it.
+if [[ -d "$HOME/.nvm/versions/node/v22.23.3/bin" ]]; then
+  export PATH="$HOME/.nvm/versions/node/v22.23.3/bin:$HOME/.opencode/bin:$HOME/.local/bin:$PATH"
+fi
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 STATE="${STEALTHCODE_ROOT:-$HOME/.stealthcode}"

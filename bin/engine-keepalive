@@ -10,16 +10,37 @@ EG_LOG="$ROOT/var/egress/egress.log"
 TOR_LOG="$ROOT/var/tor/tor.log"
 touch "$LOG" "$EG_LOG"
 
+port_open() {
+  (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null
+}
+
+pid_matches() {
+  local pid="$1" pat="$2"
+  [[ -n "$pid" && -r "/proc/$pid/cmdline" ]] || return 1
+  tr '\0' ' ' < "/proc/$pid/cmdline" | grep -q "$pat"
+}
+
 start_egress() {
-  if [[ -f "$ROOT/var/egress/egress.pid" ]] && kill -0 "$(cat "$ROOT/var/egress/egress.pid")" 2>/dev/null; then
+  # A live pid is not enough: a stale/reused pid file left the proxy dead
+  # for hours while the engine pointed all model traffic at 127.0.0.1:8899.
+  # The proxy is up only when its port actually accepts connections.
+  if port_open 8899; then
     return 0
+  fi
+  local pid=""
+  [[ -f "$ROOT/var/egress/egress.pid" ]] && pid="$(cat "$ROOT/var/egress/egress.pid" 2>/dev/null || true)"
+  if pid_matches "$pid" "egress/egress.py"; then
+    kill "$pid" 2>/dev/null || true
+    sleep 1
   fi
   python3 "$ROOT/egress/egress.py" serve >>"$EG_LOG" 2>&1 &
   echo $! > "$ROOT/var/egress/egress.pid"
 }
 
 start_tor() {
-  if [[ -f "$ROOT/var/tor/tor.pid" ]] && kill -0 "$(cat "$ROOT/var/tor/tor.pid")" 2>/dev/null; then
+  local pid=""
+  [[ -f "$ROOT/var/tor/tor.pid" ]] && pid="$(cat "$ROOT/var/tor/tor.pid" 2>/dev/null || true)"
+  if pid_matches "$pid" "egress/torrc"; then
     return 0
   fi
   chmod 700 "$ROOT/var/tor"
